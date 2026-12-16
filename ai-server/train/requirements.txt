@@ -1,0 +1,8 @@
+torch>=2.6,<3
+transformers>=4.50,<5
+datasets>=3,<5
+peft>=0.15,<1
+bitsandbytes>=0.45,<1
+accelerate>=1.5,<2
+sentencepiece>=0.2,<1
+mlflow>=3,<4

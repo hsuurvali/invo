@@ -1,0 +1,8 @@
+*
+!requirements.txt
+!schema.sql
+!api.py
+!db.py
+!worker.py
+!sync.py
+!lab.py

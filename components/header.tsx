@@ -12,7 +12,7 @@ const categories: MenuCategory[] = [
     { label: 'Müügiarved', href: '/lahendused/muegiarved' }, { label: 'Ostuarved', href: '/lahendused/ostuarved' }, { label: 'E-arved', href: '/lahendused/e-arved' }, { label: 'Arhiiv', href: '/lahendused/arhiiv' },
   ] },
   { label: 'Arvelduse automatiseerimine', href: '/automatiseerimine', icon: '↗', items: [
-    { label: 'Korduv arveldus', href: '/lahendused/korduv-arveldus' }, { label: 'Arvete kinnitamine', href: '/lahendused/arvete-kinnitamine' }, { label: 'Kuluaruanded', href: '/lahendused/kuluaruanded' }, { label: 'Lepingupõhine arveldus', href: '/lahendused/kinnisvarahaldus' },
+    { label: 'AI-arveassistent', href: '/lahendused/ai-arveassistent' }, { label: 'Korduv arveldus', href: '/lahendused/korduv-arveldus' }, { label: 'Arvete kinnitamine', href: '/lahendused/arvete-kinnitamine' }, { label: 'Kuluaruanded', href: '/lahendused/kuluaruanded' }, { label: 'Lepingupõhine arveldus', href: '/lahendused/kinnisvarahaldus' },
   ] },
   { label: 'Lisateenused', href: '/integratsioonid', icon: '◇', items: [
     { label: 'Integratsioonid', href: '/integratsioonid' }, { label: 'Korteriühistud', href: '/lahendused/korteriuhistud' }, { label: 'Kinnisvarahaldus', href: '/lahendused/kinnisvarahaldus' }, { label: 'Abi ja juhendid', href: '/abi' },

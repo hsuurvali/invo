@@ -1,0 +1,10 @@
+Arve on kinnitatud. Arve saadetakse teisipäeval.
+Makse on laekunud. Arve on täielikult tasutud.
+Osa maksest on laekunud. Arvel on tasumata jääk.
+Maksetähtaeg on möödunud. Palun kontrollige laekumist.
+Kiri on saatmiseks valmis. Täname teid makse eest.
+Arve on avatud. Arve tähtaeg on reedel.
+Tere! Saadame teile arve. Heade soovidega.
+Aitäh osalise makse eest. Jääk on tasumata.
+Maksetähtaeg on homme. Laekumist kontrollitakse iga päev.
+Teie makse on laekunud. Rohkem teavitusi ei saadeta.

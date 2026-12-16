@@ -1,0 +1,13 @@
+https://localhost {
+    tls internal
+    request_body {
+        max_size 5MB
+    }
+    handle /v1/* {
+        reverse_proxy api:8000
+    }
+    handle /health {
+        reverse_proxy api:8000
+    }
+    respond 404
+}

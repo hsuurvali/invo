@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 type Consent = { preferences: boolean; analytics: boolean; marketing: boolean };
 const consentKey = 'invo-cookie-consent-v1';
 const helpItems = [
+  { title: 'AI-arveassistent', detail: 'Arvete saatmine, laekumised ja maksemeeldetuletused', href: '/lahendused/ai-arveassistent' },
   { title: 'Konto ja kasutajad', detail: 'Ligipääs ja ettevõtte seadistamine', href: '/abi/konto' },
   { title: 'Müügiarved ja maksed', detail: 'Arvete loomine ja laekumiste jälgimine', href: '/abi/arved-ja-maksed' },
   { title: 'Ostuarved', detail: 'Tarnijad, dokumendid ja kinnitused', href: '/lahendused/ostuarved' },
