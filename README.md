@@ -2,6 +2,10 @@
 
 Premium Estonian invoicing SaaS. Phase 1 is a public marketing site built with Next.js App Router, React, TypeScript and Tailwind CSS.
 
+## Avaleht
+
+Avaleht tutvustab INVO teenust näidisarve, laekumiste ja maksemeeldetuletuste kaudu. Näidistöölaua ja illustratsioonide lähtekood on failides `components/home-dashboard.tsx` ja `components/home-art.tsx`. Avalehe kujundus asub failis `app/home.css`. Plus Jakarta Sans laaditakse kohalikust npm-i paketist. Hinnad pärinevad ühisest seadistusest. Piloodi ajal suunavad avalehe hinnakaardid kontaktivormile.
+
 ## INVO AI-arveassistent
 
 The public site includes an interactive Estonian preview at [AI-arveassistent](/app/%5B...slug%5D/page.tsx) on the route `/lahendused/ai-arveassistent`. It uses sample data. Pilot inquiries open an email draft. The private [AI SERVER 001 service](ai-server/README.md) runs separately from Vercel. It supports scheduled PDF delivery, receipt reconciliation and overdue reminders. No client credentials belong in the Next.js app.
