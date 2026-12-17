@@ -1,3 +1,4 @@
+import { History, timestamp } from './agent-history';
 import Link from 'next/link';
 import { LockKeyhole } from 'lucide-react';
 import { connected, getPlans, getWorkspace } from '@/lib/service';
@@ -7,8 +8,9 @@ function Item({plan}:{plan:Pick<Plan,'product'|'tier'>}) {
   return <><input type="hidden" name="product" value={plan.product}/><input type="hidden" name="tier" value={plan.tier}/></>;
 }
 
-export async function WorkspacePage({et,error}:{et:boolean;error:boolean}) {
-  const account = await getWorkspace();
+export async function WorkspacePage({et,error,page}:{et:boolean;error:boolean;page:number}) {
+  const current = Number.isSafeInteger(page) && page>0 && page<=1000000 ? page : 1;
+  const account = await getWorkspace(current);
   const t = (en:string,local:string)=>et?local:en;
   const lang = <input type="hidden" name="lang" value={et?'et':'en'}/>;
   const warning = error && <p role="alert">{t('Request failed. Check your access, quota and connection.', 'Päring ebaõnnestus. Kontrolli ligipääsu, kasutuslimiiti ja ühendust.')}</p>;
@@ -27,6 +29,11 @@ export async function WorkspacePage({et,error}:{et:boolean;error:boolean}) {
   const owner = account.scope === 'owner';
   const active = account.subscriptions?.filter(s=>s.state==='active' && s.deployment);
   const title = (p:Plan)=>product(p.product)?.name+' · '+product(p.product)?.tiers[p.tier==='core'?0:1];
+  const delivery:Record<string,string> = {
+    accepted:t('Accepted by mail server','Postiserver võttis vastu'),
+    review:t('Needs review','Vajab kontrolli'), claimed:t('Reserved for sending','Saatmiseks broneeritud'),
+    cancelled:t('Cancelled','Tühistatud'),
+  };
   const states: Record<string,string> = {pending:'Ootab kinnitust', running:'Töös', failed:'Tõrge', returned:'Vastus saadud', rejected:'Tagasi lükatud', active:'Aktiivne',requested:'Taotletud',cancelled:'Lõpetatud',owner:'Omanik',member:'Liige',admin:'Haldur'};
   const state = (key:string)=>et ? states[key] || key : key;
   return <section className="wrap section workspace">
@@ -41,6 +48,7 @@ export async function WorkspacePage({et,error}:{et:boolean;error:boolean}) {
         {lang}<Item plan={r}/><input type="hidden" name="tenant" value={r.tenant}/>
         <strong>{r.name} · {title(r)}</strong>
         <button name="action" value="activate" className="button">{t('Grant access','Anna ligipääs')}</button>
+        <button name="action" value="decline" className="textlink">{t('Decline request','Lükka taotlus tagasi')}</button>
       </form>)}
       <h2>{t('Subscription packages','Tellimuste paketid')}</h2>
       <p>{t('Leave the monthly price blank for a quote. Limits apply to all accounts on the plan.', 'Pakkumispõhise hinna jaoks jäta hind tühjaks. Limiit kehtib kõigile paketi kasutajatele.')}</p>
@@ -52,21 +60,36 @@ export async function WorkspacePage({et,error}:{et:boolean;error:boolean}) {
       </form>)}</div>
     </> : <>
       <h2>{t('Subscriptions & usage','Tellimused ja kasutus')}</h2>
-      <p>{t('Manual access only. No charges. Each approved model attempt counts toward the monthly limit.', 'Käsitsi kinnitamine, makseid ei tehta. Iga kinnitatud mudelipäring läheb kuulimiidi arvestusse.')}</p>
+      <p>{t('Manual access only. No charges. Each approval uses one monthly request, including failures and cancellations. Limits reset each UTC month.', 'Käsitsi kinnitamine, makseid ei tehta. Kõik kinnitused, ka ebaõnnestunud ja tühistatud päringud, lähevad arvesse. Limiit uueneb iga kuu UTC järgi.')}</p>
+      {!account.subscriptions.length && <p>{t('No subscriptions yet.','Tellimusi veel pole.')}</p>}
       {account.subscriptions.map(s=><div key={s.product} className="panel">
         <h3>{title(s)} · {state(s.state)}</h3>
-        <p>{s.used} / {s.monthly_tasks} {t('attempts','päringut')} · {s.tokens} {t('reported tokens','teadaolevat tokenit')} · {s.deployment || t('Model offline','Mudel ühendamata')}</p>
+        {s.requested_tier && <p>{t('Change requested','Taotletud muudatus')} · {title({...s,tier:s.requested_tier})}</p>}
+        {s.product!=='kids' && <>
+          <p>{s.deployment ? <>{s.deployment} · {s.pool} · {s.max_tokens} {t('max output tokens','väljundtokeni piir')}</> :
+            t('Text model unconfigured','Tekstimudel seadistamata')}</p>
+          <div className="usage">
+            <div><strong>{s.used} / {s.monthly_tasks}</strong>{t('Monthly requests','Kuupäringud')}</div>
+            <div><strong>{s.tokens}</strong>{t('Reported tokens','Teadaolevad tokenid')}</div>
+            <div><strong>{s.pending}</strong>{t('Awaiting approval','Ootab kinnitust')}</div>
+            <div><strong>{s.queued}</strong>{t('Queued','Järjekorras')}</div>
+            <div><strong>{s.running}</strong>{t('Running','Töös')}</div>
+            <div><strong>{s.errors}</strong>{t('Errors this month','Tõrkeid sel kuul')}</div>
+          </div>
+        </>}
         {owner && s.state!=='cancelled' && <form method="post" action="/workspace">
-          {lang}<Item plan={s}/><label><input type="checkbox" required/> {t('Stop access and reject pending tasks','Lõpeta ligipääs ja lükka ootel tööd tagasi')}</label>
+          {lang}<Item plan={s}/>
+          {s.product==='finance' && <p>{t('Existing invoice schedules will continue. Pause them separately through the billing service.', 'Arvete saatmisgraafik jääb kehtima. Peata saatmine eraldi arveldusteenuses.')}</p>}
+          <label><input type="checkbox" required/> {t('Stop access and reject pending and queued tasks','Lõpeta ligipääs ja lükka ootel ning järjekorras tööd tagasi')}</label>
           <button name="action" value="cancel" className="textlink">{t('Cancel plan','Lõpeta tellimus')}</button>
         </form>}
       </div>)}
       {owner && <form method="post" action="/workspace" className="actions">{lang}
         <select name="package" required aria-label={t('Package','Pakett')} defaultValue=""><option value="" disabled>{t('Choose agent and plan','Vali agent ja pakett')}</option>
-          {plans.filter(p=>!account.subscriptions.some(s=>s.product===p.product && s.state==='active')).map(p=>
+          {plans.filter(p=>!account.subscriptions.some(s=>s.product===p.product && s.state==='active' && s.tier===p.tier)).map(p=>
             <option key={p.product+p.tier} value={p.product+'/'+p.tier}>{title(p)}</option>)}
         </select>
-        <button className="button" name="action" value="request">{t('Request plan','Taotle paketti')}</button>
+        <button className="button" name="action" value="request">{t('Request plan or change','Taotle paketti või muudatust')}</button>
       </form>}
       {account.learning && <section className="panel">
         <h3>AI KIDS · {t('Family learning','Pereõpe')}</h3>
@@ -90,10 +113,21 @@ export async function WorkspacePage({et,error}:{et:boolean;error:boolean}) {
           }[account.learning.band]}</p>
         </details>:<p>{t('Exercises locked','Harjutused lukus')}</p>}
       </section>}
-      {account.invoices.length>0 && <><h2>AI FINANCE AGENT</h2>
-        <p>{t('Recent invoices · Recorded balance in EUR','Viimased arved · Teadaolev jääk eurodes')}</p>
-        {account.invoices.map(i=><div className="panel" key={i.number}>{i.number} · {i.due} · {((i.total-i.paid)/100).toFixed(2)} €
-          <p>{i.checked || t('Receipts not checked','Laekumised kontrollimata')} {i.paused && t('Paused','Peatatud')}</p></div>)}</>}
+      {owner && account.subscriptions.some(s=>s.product==='finance' && s.state==='active') && <>
+        <h2>AI FINANCE AGENT</h2>
+        <p>{t('Recent invoices and recorded balances. Payments and tax filing are unavailable.',
+          'Viimased arved ja teadaolevad jäägid. Maksed ja deklaratsioonide esitamine pole saadaval.')}</p>
+        {!account.invoices.length && <p>{t('No invoices recorded.','Registreeritud arveid pole.')}</p>}
+        {account.invoices.map(i=><article className="panel" key={i.number}>
+          <div className="history-head"><strong>{i.number} · {t('Due','Tähtaeg')} {i.due}</strong>
+            <span className="tag">{((i.total-i.paid)/100).toFixed(2)} €</span></div>
+          <p>{i.checked ? t('Receipts checked','Laekumised kontrollitud')+' · '+timestamp(i.checked,et) :
+            t('Receipts not checked','Laekumised kontrollimata')}</p>
+          <p>{t('Scheduled','Ajastatud')} · {i.scheduled && timestamp(i.scheduled,et)} {i.paused && t('Paused','Peatatud')}</p>
+          {i.deliveries?.map(d=><p key={d.stage}>{d.stage===0?t('Invoice','Arve'):t('Reminder','Meeldetuletus')+' +'+d.stage}
+            {' · '}{delivery[d.state]} · {timestamp(d.updated,et)}</p>)}
+        </article>)}
+      </>}
       <h2>{t('Agent activity','Agentide tegevus')}</h2>
       <p>{t('Text drafts only. Approval sends the prompt to the configured model. Do not include personal or sensitive data.', 'Ainult tekstimustandid. Kinnitus saadab ülesande seadistatud mudelile. Ära sisesta isikuandmeid ega tundlikku teavet.')}</p>
       {active.length>0 && <form method="post" action="/workspace" className="panel">{lang}
@@ -101,18 +135,7 @@ export async function WorkspacePage({et,error}:{et:boolean;error:boolean}) {
         <label>{t('Task','Ülesanne')}<textarea name="prompt" required maxLength={4000}/></label>
         <button className="button" name="action" value="draft">{t('Request owner approval','Küsi omaniku kinnitust')}</button>
       </form>}
-      <h3>{t('Task history','Tööde ajalugu')}</h3>
-      {!account.tasks.length && <p>{t('No tasks yet.','Ülesandeid pole.')}</p>}
-      {account.tasks.map(task=><article key={task.id} className="panel">
-        <strong>{product(task.product)?.name} · {state(task.state)}</strong>
-        <p>{task.actor} · {task.created} · {task.model}</p>
-        <pre>{task.prompt}</pre>{task.result && <pre>{task.result}</pre>}
-        {owner && task.state==='pending' && <form className="actions" method="post" action="/workspace">
-          {lang}<input name="task" type="hidden" value={task.id}/>
-          <button name="action" value="approve" className="button">{t('Approve model request','Kinnita mudelipäring')}</button>
-          <button name="action" value="reject" className="button secondary">{t('Reject','Lükka tagasi')}</button>
-        </form>}
-      </article>)}
+      <History account={account} et={et} page={current}/>
     </>}
   </section>;
 }

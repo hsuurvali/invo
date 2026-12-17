@@ -58,8 +58,14 @@ export type Plan = { product: string; tier: 'core' | 'pro'; monthly_cents: numbe
 export type Workspace = {
   scope: 'owner' | 'admin' | 'member'; actor: string;
   learning?: {band:"6-9"|"10-12"|"13-17"; enabled:boolean};
-  subscriptions: (Plan & {state:string; used:number; tokens:number; deployment:string|null})[];
-  tasks: {id:string; product:string; actor:string; prompt:string; state:string; created:string; result:string|null; model:string|null}[];
-  invoices: {number:string; due:string; total:number; paid:number; checked:string|null; paused:boolean}[];
+  subscriptions: (Plan & {state:string; requested_tier:'core'|'pro'|null; used:number; tokens:number;
+    deployment:string|null; pool:string|null; max_tokens:number|null;
+    pending:number; queued:number; running:number; errors:number})[];
+  tasks: {id:string; product:string; actor:string; prompt:string; state:string; created:string; result:string|null; model:string|null;
+    destination:string|null; approved_by:string|null; approved_at:string|null; started:string|null; finished:string|null;
+    tokens:number|null; approvable:boolean; failure:string|null}[];
+  has_more:boolean;
+  invoices: {number:string; due:string; total:number; paid:number; checked:string|null; paused:boolean; scheduled:string;
+    deliveries:{stage:number; state:string; updated:string}[]}[];
   requests: (Plan & {tenant:string; name:string})[];
 };

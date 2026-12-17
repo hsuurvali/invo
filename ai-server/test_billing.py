@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 import api
 import worker
+import orchestration
 from db import connect, digest
 
 NOW = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=1)
@@ -45,7 +46,8 @@ def client(monkeypatch):
                 psycopg.conninfo.make_conninfo(dsn, options=f"-csearch_path={schema}"),
             )
             monkeypatch.setenv("MAIL_FROM", "test@example.org")
-            monkeypatch.delenv("MODEL_URL", raising=False)
+            for setting in ("MODEL_URL", "AGENT_EXECUTION", "AGENT_POOL_LIMITS", "AGENT_ROUTES"):
+                monkeypatch.delenv(setting, raising=False)
             monkeypatch.delenv("MAIL_MODE", raising=False)
             monkeypatch.setattr(api, "cache", fakeredis.FakeRedis())
             with connect() as db:
@@ -295,3 +297,140 @@ def test_family_approval(client, monkeypatch):
     assert client.post(base + "draft", json=body, headers=owner).status_code == 422
     assert client.post(base + "cancel", json=plan, headers=owner).is_success
     assert client.get(base + "me", headers=member).json()["learning"] is None
+
+PLATFORM = "/v1/platform/"
+OWNER, MEMBER, ADMIN = map(headers, ("Aowner", "Amember", "Badmin"))
+ROUTES = '{"office":{"model":"draft","url":"http://vllm:8000/v1/chat/completions","key":"private","pool":"gpu","max_tokens":123}}'
+
+
+def activate_product(client, product="office"):
+    plan = {"product": product, "tier": "core"}
+    tenant = client.get(PLATFORM + "me", headers=OWNER).json()["tenant"]
+    assert client.post(PLATFORM + "request", json=plan, headers=OWNER).is_success
+    assert client.post(PLATFORM + "activate", json=dict(plan, tenant=tenant), headers=ADMIN).is_success
+    return tenant
+
+
+def propose(client, prompt="Draft an agenda"):
+    return client.post(PLATFORM + "draft", json={"product": "office", "prompt": prompt},
+                       headers=MEMBER).json()["id"]
+
+
+def test_finance_alias_and_owner_records(client):
+    finance = "/v1/finance/invoices"
+    assert client.post(finance, json=DATA, headers=OWNER).status_code == 403
+    assert client.post(finance, json=DATA).status_code == 201
+    assert client.post(URL, json=DATA).status_code == 409
+    assert snapshot(client, 4000).is_success
+    assert client.get(finance + "/INV-1").json()["balance_cents"] == 120000
+    assert client.get(finance + "/INV-1", headers=headers("Bread")).status_code == 404
+    assert not client.get(PLATFORM + "me", headers=OWNER).json()["invoices"]
+    activate_product(client, "finance")
+    with connect() as db:
+        db.execute("""INSERT INTO deliveries(tenant,number,stage,state)
+                      SELECT tenant,number,0,'review' FROM invoices""")
+        db.execute(Path(__file__).with_name("schema.sql").read_text())
+    row = client.get(PLATFORM + "me", headers=OWNER).json()["invoices"][0]
+    assert row["paid"] == 4000 and row["deliveries"][0]["state"] == "review"
+    assert "recipient" not in row and "pdf" not in row
+    assert not client.get(PLATFORM + "me", headers=MEMBER).json()["invoices"]
+
+
+def test_tier_review_without_access_gap(client):
+    tenant = activate_product(client)
+    plan = {"product": "office", "tier": "pro"}
+    review = dict(plan, tenant=tenant)
+    for action in ("decline", "activate"):
+        assert client.post(PLATFORM + "request", headers=OWNER, json=plan).is_success
+        sub = client.get(PLATFORM + "me", headers=OWNER).json()["subscriptions"][0]
+        assert (sub["state"], sub["tier"], sub["requested_tier"]) == ("active", "core", "pro")
+        assert client.post(PLATFORM + action, headers=OWNER, json=review).status_code == 403
+        assert client.post(PLATFORM + action, headers=ADMIN, json=review).is_success
+        assert client.post(PLATFORM + action, headers=ADMIN, json=review).status_code == 409
+    sub = client.get(PLATFORM + "me", headers=OWNER).json()["subscriptions"][0]
+    assert sub["tier"] == "pro" and sub["requested_tier"] is None
+
+
+def test_queue_reservations_and_single_dispatch(client, monkeypatch):
+    activate_product(client)
+    monkeypatch.setenv("AGENT_EXECUTION", "queue")
+    monkeypatch.setenv("AGENT_ROUTES", ROUTES)
+    price = dict(product="office", tier="core", monthly_cents=None, monthly_tasks=1)
+    assert client.put(PLATFORM + "price", json=price, headers=ADMIN).is_success
+    ids = [propose(client), propose(client)]
+    assert not orchestration.process()
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda task: client.post(PLATFORM + "approve/" + task,
+                                                        headers=OWNER).status_code, ids))
+    assert sorted(results) == [200, 429]
+    state = client.get(PLATFORM + "me", headers=OWNER)
+    assert "private" not in state.text and "binding" not in state.text
+    sub = state.json()["subscriptions"][0]
+    assert sub["queued"] == sub["used"] == sub["pending"] == 1
+    assert sub["pool"] == "gpu" and sub["max_tokens"] == 123
+    calls = []
+
+    def invalid(url, **options):
+        calls.append(options["json"])
+        return api.httpx.Response(200, request=api.httpx.Request("POST", url),
+                                  json={"choices": [{"message": {"content": " "}}]})
+
+    monkeypatch.setattr(api.httpx, "post", invalid)
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(lambda _: orchestration.process(), range(2)))
+    assert len(calls) == 1 and calls[0]["max_tokens"] == 123
+    state = client.get(PLATFORM + "me", headers=OWNER).json()
+    task = next(t for t in state["tasks"] if t["state"] == "failed")
+    assert task["approved_by"] == "user" and task["finished"] and not task["result"]
+    assert task["failure"] == "invalid_response" and state["subscriptions"][0]["errors"] == 1
+
+
+def test_bound_approval_and_queue_cancellation(client, monkeypatch):
+    activate_product(client)
+    monkeypatch.setenv("AGENT_EXECUTION", "queue")
+    monkeypatch.setenv("AGENT_ROUTES", ROUTES)
+    monkeypatch.setattr(api.httpx, "post", lambda *a, **k: pytest.fail("unexpected dispatch"))
+    first, second = propose(client), propose(client)
+    assert client.post(PLATFORM + "approve/" + first, headers=OWNER).is_success
+    monkeypatch.setenv("AGENT_ROUTES", ROUTES.replace("vllm", "other"))
+    assert client.post(PLATFORM + "approve/" + second, headers=OWNER).status_code == 409
+    assert orchestration.process()
+    state = client.get(PLATFORM + "me", headers=OWNER).json()
+    assert not any(t["approvable"] for t in state["tasks"])
+    assert any(t["failure"] == "route_changed" for t in state["tasks"])
+    for action in ("reject", "cancel"):
+        task = propose(client)
+        assert client.post(PLATFORM + "approve/" + task, headers=OWNER).is_success
+        if action == "reject":
+            assert client.post(PLATFORM + "reject/" + task, headers=MEMBER).status_code == 403
+            assert client.post(PLATFORM + "reject/" + task, headers=OWNER).is_success
+        else:
+            assert client.post(PLATFORM + "cancel", headers=OWNER,
+                               json={"product": "office", "tier": "core"}).is_success
+        assert not orchestration.process()
+
+
+def test_shared_capacity_history_and_no_retry(client, monkeypatch):
+    tenant = activate_product(client)
+    monkeypatch.setenv("AGENT_EXECUTION", "queue")
+    monkeypatch.setenv("AGENT_ROUTES", ROUTES)
+    with connect() as db:
+        db.execute("""INSERT INTO agent_tasks(tenant,product,actor,prompt,state)
+            SELECT %s,'office','user','legacy','pending' FROM generate_series(1,20)""", (tenant,))
+        db.execute("""INSERT INTO agent_tasks(tenant,product,actor,prompt,state,pool,started)
+            VALUES(%s,'office','user','previous','running','gpu',now())""", (tenant,))
+    task = propose(client)
+    assert client.post(PLATFORM + "approve/" + task, headers=OWNER).is_success
+    assert not orchestration.process()
+    with connect() as db:
+        db.execute("UPDATE agent_tasks SET started=now()-interval '6 minutes' WHERE state='running'")
+    monkeypatch.setattr(api.httpx, "post", lambda *a, **k: (_ for _ in ()).throw(api.httpx.ReadTimeout("timeout")))
+    assert orchestration.process()
+    assert not orchestration.process()
+    page = client.get(PLATFORM + "me", headers=OWNER).json()
+    assert len(page["tasks"]) == 20 and page["has_more"]
+    assert {t["state"] for t in page["tasks"]} == {"failed", "unknown", "pending"}
+    older = client.get(PLATFORM + "me?page=2", headers=OWNER).json()
+    assert len(older["tasks"]) == 2 and not older["has_more"]
+    assert not any(t["approvable"] for t in older["tasks"])
+    assert client.get(PLATFORM + "me?page=0", headers=OWNER).status_code == 422

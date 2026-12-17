@@ -61,11 +61,20 @@ export function Product({et,id}:{et:boolean;id:string}) {
       <h2 className="tag">{et?'Kavandatud võimalused':'Product roadmap'}</h2>
       <ol>{(et?a.topics:a.features).map((x,i)=><li key={x}><span>0{i+1}</span>{x}</li>)}</ol>
       <p>{copy.boundary}</p>
+      <div className="panel">
+        <h3>{et?'Privaatne töölaud':'Private workspace'}</h3>
+        <p>{id==='kids'
+          ? et?'Seadistatud pere kontol saab lapsevanem valida vanuserühma ja avada valmis harjutused. Avatud vestlus on suletud.'
+            :'On a configured family account, parents can select an age group and unlock fixed exercises. Open chat is disabled.'
+          : et?'Kui privaatserver ja mudel on ühendatud, saavad liikmed taotleda tekstimustandit. Omanik kinnitab iga päringu ja näeb töölaual selle olekut ning kasutuslimiiti. Agent ei tee väliseid toiminguid.'
+            :'With a connected service and model, members can request text drafts. Owners approve each request and track its status and usage. Drafts cannot trigger external actions.'}</p>
+        <Link className="textlink" href={url(et,'dashboard')}>{et?'Ava töölaud':'Open dashboard'} <ArrowRight/></Link>
+      </div>
     </section>
     {finance && <section className="wrap section"><div className="tag">AI Finance Agent</div>
       <h2>{et?'Arvete automatiseerimine':'Invoice automation'}</h2>
       <p>{et?'Pärast seadistamist saab privaatserver saata kinnitatud PDF-arveid, kontrollida laekumisi ja tuletada meelde tasumata jääki.':'After setup, the private service can deliver approved PDF invoices, reconcile receipts and send reminders for overdue balances.'}</p>
-      <div className="actions"><Link className="button" href={url(et,'dashboard')}>{et?'Töölaud':'Dashboard'}</Link>
+      <div className="actions">
         <Link className="textlink" href="/lahendused">{et?'Arvelduse võimalused':'Invoicing library · ET'} <ArrowRight/></Link>
         <Link className="textlink" href="/lahendused/raamatupidajatele">{et?'Raamatupidajatele':'Accountants · ET'} <ArrowRight/></Link></div>
     </section>}

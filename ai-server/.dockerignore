@@ -2,6 +2,10 @@
 !requirements.txt
 !schema.sql
 !api.py
+!agent_api.py
+!finance.py
+!model_router.py
+!orchestration.py
 !db.py
 !worker.py
 !sync.py

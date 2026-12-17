@@ -97,3 +97,27 @@ CREATE TABLE IF NOT EXISTS learning_policy (
   band text NOT NULL CHECK (band IN ('6-9','10-12','13-17')),
   enabled boolean NOT NULL DEFAULT false
 );
+
+-- Existing running/returned records and usage are preserved on upgrade.
+ALTER TABLE agent_tasks DROP CONSTRAINT IF EXISTS agent_tasks_state_check;
+ALTER TABLE agent_tasks ADD CONSTRAINT agent_tasks_state_check
+  CHECK (state IN ('pending','rejected','queued','running','failed','returned','unknown'));
+ALTER TABLE agent_tasks
+  ADD COLUMN IF NOT EXISTS binding text,
+  ADD COLUMN IF NOT EXISTS destination text,
+  ADD COLUMN IF NOT EXISTS pool text,
+  ADD COLUMN IF NOT EXISTS approved_by text,
+  ADD COLUMN IF NOT EXISTS approved_at timestamptz,
+  ADD COLUMN IF NOT EXISTS finished timestamptz,
+  ADD COLUMN IF NOT EXISTS failure text;
+CREATE INDEX IF NOT EXISTS agent_queue ON agent_tasks(pool,approved_at,id) WHERE state='queued';
+CREATE INDEX IF NOT EXISTS agent_running ON agent_tasks(pool,started) WHERE state='running';
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS requested_tier text;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid='subscriptions'::regclass
+                 AND conname='requested_plan') THEN
+    ALTER TABLE subscriptions ADD CONSTRAINT requested_plan
+      FOREIGN KEY (product,requested_tier) REFERENCES packages;
+  END IF;
+END $$;

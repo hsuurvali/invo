@@ -3,7 +3,9 @@ import { service, sessionName } from '@/lib/service';
 
 export async function POST(request: NextRequest) {
   const origin = request.headers.get('origin');
-  if (origin !== request.nextUrl.origin || !request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) {
+  // Next normalizes loopback addresses in nextUrl. Compare the browser's exact Host.
+  const expected = request.nextUrl.protocol + '//' + request.headers.get('host');
+  if (!origin || origin !== expected || !request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) {
     return new Response(null, {status: 403});
   }
   const form = await request.formData();
@@ -38,6 +40,7 @@ export async function POST(request: NextRequest) {
       if (field('price') && !/^\d+(\.\d{1,2})?$/.test(field('price'))) return go('/admin?error=1');
       body = {...item, monthly_cents: field('price') ? Math.round(Number(field('price')) * 100) : null, monthly_tasks: Number(field('limit'))};
       break;
+    case 'decline':
     case 'activate': body = {...item, tenant:field('tenant')}; break;
     case 'cancel': break;
     case 'request': {

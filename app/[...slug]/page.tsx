@@ -12,7 +12,7 @@ import { FinanceLibrary } from '@/components/inner-page';
 import { Cards, Catalog, Home, Pricing, Product } from '@/components/site';
 import { WorkspacePage } from '@/components/workspace';
 
-type Props = { params: Promise<{slug:string[]}>; searchParams: Promise<{agent?:string;tier?:string;error?:string}> };
+type Props = { params: Promise<{slug:string[]}>; searchParams: Promise<{agent?:string;tier?:string;error?:string;page?:string}> };
 const names:Record<string,string[]> = {
   '':['Home','Avaleht'], agents:['AI Agents','AI-agendid'], pricing:['Pricing','Hinnad'], login:['Login','Logi sisse'],
   start:['Get Started','Alusta'], solutions:['Solutions','Lahendused'], about:['About','Meist'], contact:['Contact','Kontakt'],
@@ -34,7 +34,7 @@ export default async function ContentPage({params,searchParams}:Props){
   if (key==='agents') return <Catalog et={et}/>;
   if (key==='pricing') return <Pricing et={et}/>;
   if (key==='hinnad') redirect('/et/pricing');
-  if (['admin','login','dashboard'].includes(key)) return <WorkspacePage et={et} error={!!(await searchParams).error}/>;
+  if (['admin','login','dashboard'].includes(key)) return <WorkspacePage et={et} page={Number((await searchParams).page)} error={!!(await searchParams).error}/>;
   if (key==='agents/finance/invoices' || key==='lahendused/ai-arveassistent') return <InvoiceAssistant et={et || path.startsWith('lahendused')}/>;
   if (key.startsWith('agents/') && product(key.slice(7))) return <Product id={key.slice(7)} et={et}/>;
   if (key==='start' || key==='contact') return <section className="hero compact"><div className="wrap">

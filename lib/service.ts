@@ -25,9 +25,9 @@ export async function getPlans(): Promise<Plan[]> {
   return Array.isArray(plans) ? plans : [];
 }
 
-export async function getWorkspace(): Promise<Workspace | null> {
+export async function getWorkspace(page=1): Promise<Workspace | null> {
   const token = (await cookies()).get(sessionName)?.value;
   if (!token) return null;
-  const res = await service('me', token);
+  const res = await service('me?page='+page, token);
   return res?.ok ? res.json().catch(() => null) : null;
 }
