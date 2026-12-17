@@ -41,14 +41,6 @@
 .cards .agent:last-child{grid-column:span 2;background:linear-gradient(90deg,#181610 45%,#14141440),url('/chip.svg') right center/auto 145% no-repeat,#141414}
 .cards .agent:last-child p{width:60%}
 .note{font-size:14px;margin:30px auto}
-.plans article{margin:0}
-.plans article:only-child{grid-column:1/-1;max-width:640px}
-.plans article>a:first-child,.plans article>div{display:flex;align-items:center;gap:10px;font-weight:690;padding:17px 0;border-bottom:1px solid var(--line)}
-.plans article>a:first-child{padding-top:0}
-.plans article>a:first-child svg:last-child{margin-left:auto}
-.plans article>div{font-size:14px;justify-content:space-between}
-.plans small{display:block;font-weight:500}
-.plans strong{color:var(--light)}
 footer{background:#101010;border-top:1px solid var(--line);padding-block:60px;color:#bababa;font-size:14px}
 footer .wrap{display:grid;grid-template-columns:1.6fr repeat(3,1fr);gap:30px}
 footer a{display:block;margin-top:10px}

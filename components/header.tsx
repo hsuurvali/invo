@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { ArrowUpRight, Globe2, Menu, X } from 'lucide-react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { HomeLogo } from './home-logo';
 import { agents, language, platformPaths, url } from '@/lib/agents';
@@ -17,6 +17,14 @@ export function Header() {
     ['', 'Home','Avaleht'], ['agents','AI Agents','AI-agendid'], ['solutions','Solutions','Lahendused'],
     ['pricing','Pricing','Hinnad'], ['agents/enterprise','Enterprise','Ettevõtetele'], ['about','About','Meist'],
   ];
+  const query = useSearchParams();
+  const selected = new URLSearchParams();
+  if (key==='start') {
+    for (const field of ['agent','tier']) {
+      const value = query.get(field);
+      if (value) selected.set(field,value);
+    }
+  }
   const other = legacy ? key === 'lahendused/ai-arveassistent' ? 'agents/finance/invoices' : 'agents/finance' : key;
   return <header className="mast" onKeyDown={e=>{if(e.key==='Escape') toggle(false)}}>
     <div className="wrap">
@@ -26,9 +34,9 @@ export function Header() {
         <Link className="mobile-login" href={url(et,'login')} onClick={()=>toggle(false)}>{et?'Logi sisse':'Login'}</Link>
       </nav>
       <div className="controls">
-        <a href={url(!et,other)} className="language" aria-label={et?'English':'Eesti keeles'} title={et?'English':'Eesti keeles'} onClick={()=>toggle(false)}><Globe2 size={16}/>{et?'EN':'ET'}</a>
+        <a href={url(!et,other)+(selected.size?'?'+selected:'')} className="language" aria-label={et?'English':'Eesti keeles'} title={et?'English':'Eesti keeles'} onClick={()=>toggle(false)}><Globe2 size={16}/>{et?'EN':'ET'}</a>
         <Link className="login-link" href={url(et,'login')}>{et?'Logi sisse':'Login'}</Link>
-        <Link href={url(et,'start')} className="button" onClick={()=>toggle(false)}>{et?'Alusta':'Get Started'} <ArrowUpRight/></Link>
+        <Link href={url(et,'start')+(key.startsWith('agents/')?'?agent='+key.split('/')[1]:'')} className="button" onClick={()=>toggle(false)}>{et?'Alusta':'Get Started'} <ArrowUpRight/></Link>
         <button className="hamburger" onClick={()=>toggle(!open)} aria-controls="nav" aria-expanded={open} aria-label={et?'Menüü':'Menu'}>{open?<X/>:<Menu/>}</button>
       </div>
     </div>

@@ -43,8 +43,9 @@ export const agents = [
     features: ['Custom autonomous agents', 'Business automation', 'Private model deployments', 'API integrations and approvals'],
     topics: ['Kohandatud autonoomsed agendid', 'Äriprotsesside automatiseerimine', 'Privaatsed mudelid', 'API liidesed ja kinnitused'],
     tiers: ['Business', 'Custom'] },
-];
+] as const;
 
+export type AgentId = typeof agents[number]['id'];
 export const platformPaths = ['', 'agents', 'solutions', 'pricing', 'about', 'login', 'start', 'contact', 'dashboard', 'admin', 'agents/finance/invoices',
   ...agents.map(a => 'agents/' + a.id)];
 export const url = (et: boolean, path = '') => et ? '/et' + (path ? '/' + path : '') : '/' + path;

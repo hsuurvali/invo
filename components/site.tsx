@@ -1,7 +1,10 @@
 import Link from 'next/link';
 import { ArrowRight, ArrowUpRight, ChevronRight, CircuitBoard } from 'lucide-react';
 import { agents, product, url } from '@/lib/agents';
-import { getPlans } from '@/lib/service';
+import { packages } from '@/lib/packages';
+import { Pricing } from './packages';
+import { ProductExamples } from './product-examples';
+export { Pricing };
 
 export function Cards({et}:{et:boolean}) {
   return <div className="cards">{agents.map(({id,name,icon:Icon,en,et:local}) =>
@@ -9,25 +12,6 @@ export function Cards({et}:{et:boolean}) {
       <Icon aria-hidden/><ArrowUpRight className="arrow" aria-hidden/>
       <h3>{name}</h3><p>{et?local:en}</p>
     </Link>)}</div>;
-}
-
-export async function Pricing({et,id}:{et:boolean;id?:string}) {
-  const plans = await getPlans();
-  const Heading = id ? 'h2' : 'h1';
-  return <section className="wrap section" id="plans">
-    <div className="tag">{et?'Tellimused':'Subscriptions'}</div>
-    <Heading>{et?'Vali oma pakett':'Choose your plan'}</Heading>
-    <p>{et?'Ühe konto alla saad koondada mitu agenti. Ligipääsu kinnitame eraldi. Veebis makseid ei võeta.':'Combine multiple agents under one account. Access is approved individually. Online payments are unavailable.'}</p>
-    <div className="plans">{agents.filter(a=>!id || id===a.id).map(a=><article key={a.id}>
-      <Link href={url(et,'agents/'+a.id)}><a.icon/>{a.name}<ChevronRight/></Link>
-      {a.tiers.map((name,i)=>{
-        const plan = plans.find(p=>p.product===a.id && p.tier===(i?'pro':'core'));
-        return <div key={name}><span>{name}<small>{plan ? plan.monthly_tasks + (et?' ülesannet kuus':' tasks / month') : i ? (et?'Suurem kasutusmaht':'Extended usage') : (et?'Põhimaht':'Base capacity')}</small></span>
-          <strong>{plan?.monthly_cents == null ? et?'Küsi hinda':'On request': new Intl.NumberFormat(et?'et-EE':'en-IE',{style:'currency',currency:'EUR'}).format(plan.monthly_cents/100)+(et?' / kuu':' / mo')}</strong></div>;
-      })}
-      <Link className="textlink" href={url(et,'start')+'?agent='+a.id}>{et?'Küsi ligipääsu':'Request access'} <ArrowRight/></Link>
-    </article>)}</div>
-  </section>;
 }
 
 export function Catalog({et,home=false}:{et:boolean;home?:boolean}) {
@@ -60,29 +44,31 @@ export function Home({et}:{et:boolean}) {
 export function Product({et,id}:{et:boolean;id:string}) {
   const a = product(id)!;
   const finance = id==='finance';
+  const copy = packages[a.id][et?'et':'en'];
   return <>
-    <section className="hero compact"><div className="wrap">
+    <section className="hero compact product-hero"><div className="wrap">
       <div className="pitch">
         <Link className="tag" href={url(et,'agents')}>AI AGENT <ChevronRight size={14}/> {et?'Arendamisel':'In development'}</Link>
-        <h1>{a.name}</h1><p>{et?a.et:a.en}</p>
+        <h1>{a.name}</h1><p>{copy.intro}</p>
         <div className="actions">
           {finance && <Link className="button" href={url(et,'agents/finance/invoices')}>{et?'Proovi näidisarvet':'Try invoice preview'} <ArrowRight/></Link>}
           <a href="#plans" className={finance?'button secondary':'button'}>{et?'Vaata pakette':'View Plans'} <ArrowRight/></a>
         </div>
       </div>
-      <div className="panel product-panel">
-        <a.icon size={42}/><h3>{et?'Kavandatud võimalused':'Product roadmap'}</h3>
-        {(et?a.topics:a.features).map(x=><div key={x}><ChevronRight size={16}/>{x}</div>)}
-      </div>
+      <ProductExamples key={a.id} id={a.id} et={et} examples={copy.examples}/>
     </div></section>
+    <section className="wrap roadmap">
+      <h2 className="tag">{et?'Kavandatud võimalused':'Product roadmap'}</h2>
+      <ol>{(et?a.topics:a.features).map((x,i)=><li key={x}><span>0{i+1}</span>{x}</li>)}</ol>
+      <p>{copy.boundary}</p>
+    </section>
     {finance && <section className="wrap section"><div className="tag">AI Finance Agent</div>
       <h2>{et?'Arvete automatiseerimine':'Invoice automation'}</h2>
-      <p>{et?'Privaatserveri teenus toetab kinnitatud PDF-arvete saatmist, laekumiste kontrolli ja meeldetuletusi. Vajab eraldi seadistust. Makseid ega deklaratsioone siin ei esitata.':'The private service supports approved PDF delivery, receipt reconciliation and overdue reminders after setup. Payments and tax filing are unavailable.'}</p>
+      <p>{et?'Pärast seadistamist saab privaatserver saata kinnitatud PDF-arveid, kontrollida laekumisi ja tuletada meelde tasumata jääki.':'After setup, the private service can deliver approved PDF invoices, reconcile receipts and send reminders for overdue balances.'}</p>
       <div className="actions"><Link className="button" href={url(et,'dashboard')}>{et?'Töölaud':'Dashboard'}</Link>
         <Link className="textlink" href="/lahendused">{et?'Arvelduse võimalused':'Invoicing library · ET'} <ArrowRight/></Link>
         <Link className="textlink" href="/lahendused/raamatupidajatele">{et?'Raamatupidajatele':'Accountants · ET'} <ArrowRight/></Link></div>
     </section>}
-    {id==='kids' && <p className="wrap note">{et?'Perekonto omanik saab privaatsel töölaual lubada eakohaseid harjutusi. Avatud tehisintellekti vestlus on lastele suletud.':'Household owners can enable age-specific exercises in the private workspace. Open AI chat for children remains disabled.'}</p>}
-    <Pricing et={et} id={id}/>
+    <Pricing et={et} id={a.id}/>
   </>;
 }

@@ -12,7 +12,7 @@ import { FinanceLibrary } from '@/components/inner-page';
 import { Cards, Catalog, Home, Pricing, Product } from '@/components/site';
 import { WorkspacePage } from '@/components/workspace';
 
-type Props = { params: Promise<{slug:string[]}>; searchParams: Promise<{agent?:string;error?:string}> };
+type Props = { params: Promise<{slug:string[]}>; searchParams: Promise<{agent?:string;tier?:string;error?:string}> };
 const names:Record<string,string[]> = {
   '':['Home','Avaleht'], agents:['AI Agents','AI-agendid'], pricing:['Pricing','Hinnad'], login:['Login','Logi sisse'],
   start:['Get Started','Alusta'], solutions:['Solutions','Lahendused'], about:['About','Meist'], contact:['Contact','Kontakt'],
@@ -42,7 +42,7 @@ export default async function ContentPage({params,searchParams}:Props){
       <h1>{key==='start'?t('Build your AI team.','Loo oma AI-tiim.'):t('Get in touch.','Võta ühendust.')}</h1>
       <p>{t('Tell us what you need. We’ll discuss availability and pricing by email. Please leave out customer and financial data.','Kirjuta oma soovidest. Arutame võimalusi ja hindu e-posti teel. Ära lisa kliendi- ega finantsandmeid.')}</p>
       <a className="textlink" href="mailto:tere@invo.ee">tere@invo.ee</a>
-    </div><ContactForm kind={key==='start'?'start':'inquiry'} et={et} agent={(await searchParams).agent}/>
+    </div><ContactForm kind={key==='start'?'start':'inquiry'} et={et} agent={(await searchParams).agent} tier={(await searchParams).tier}/>
   </div></section>;
   if (key==='solutions' || key==='about') return <section className="wrap section">
     <div className="tag">{names[key][Number(et)]}</div>

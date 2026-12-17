@@ -6,6 +6,7 @@ import './refresh.css';
 import './sales-invoices.css';
 import './accountants-privacy.css';
 import './home.css';
+import './products.css';
 import { Header, Footer } from '@/components/header';
 import { EngagementWidgets } from '@/components/engagement';
 
