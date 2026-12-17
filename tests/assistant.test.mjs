@@ -3,8 +3,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 test('invoice assistant is discoverable and listed in the page registry', () => {
-  for (const file of ['app/page.tsx','components/header.tsx','components/site.tsx','lib/content.ts','app/[...slug]/page.tsx']) {
-    assert.match(readFileSync(new URL('../' + file,import.meta.url), 'utf8'), /lahendused\/ai-arveassistent/, file);
+  const source = file => readFileSync(new URL('../' + file,import.meta.url), 'utf8');
+  assert.match(source('app/[...slug]/page.tsx'), /lahendused\/ai-arveassistent/);
+  assert.match(source('lib/content.ts'), /lahendused\/ai-arveassistent/);
+  for (const file of ['components/site.tsx','lib/agents.ts','app/[...slug]/page.tsx']) {
+    assert.match(source(file), /agents\/finance\/invoices/, file);
+  }
+  for (const id of ['kids','office','finance','marketing','sales','advanced','enterprise']) {
+    assert.ok(source('lib/agents.ts').includes("id: '" + id + "'"));
   }
 });
 

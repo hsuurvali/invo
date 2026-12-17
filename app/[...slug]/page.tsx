@@ -1,15 +1,61 @@
-import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
-import { allPaths, pages } from '@/lib/content';
+import Link from 'next/link';
+import { pages } from '@/lib/content';
+import { language, product, url } from '@/lib/agents';
 import { InvoiceAssistant } from '@/components/invoice-assistant';
-import { Pricing } from '@/components/site';
-import { ContactForm } from '@/components/contact-form';
 import { SalesInvoicesPage } from '@/components/sales-invoices-page';
 import { AccountantsPage } from '@/components/accountants-page';
 import { PrivacyPage } from '@/components/privacy-page';
-export function generateStaticParams(){return allPaths.map(x=>({slug:x.split('/')}))}
-export async function generateMetadata({params}:{params:Promise<{slug:string[]}>}):Promise<Metadata>{const {slug}=await params; const key=slug.join('/'); const p=pages[key]; return {title:p?.title ?? (key==='hinnad'?'Hinnad':'INVO'),description:p?.description ?? 'INVO hinnad'}}
-export default async function ContentPage({params}:{params:Promise<{slug:string[]}>}){const {slug}=await params;const key=slug.join('/');if(key==='lahendused/ai-arveassistent')return <InvoiceAssistant/>;if(key==='lahendused/muegiarved')return <SalesInvoicesPage/>;if(key==='lahendused/raamatupidajatele')return <AccountantsPage/>;if(key==='privaatsus')return <PrivacyPage/>;if(key==='hinnad')return <><section className="page-hero"><div className="shell"><div className="eyebrow">Hinnad</div><h1>Õige plaan igaks etapiks.</h1><p className="lead">Selged kavandatud kuuhinnad. Aastapõhine arveldus lisandub teenuse avamisel. Kontosid praegu ei avata.</p></div></section><section className="section"><div className="shell"><Pricing/><p className="muted" style={{marginTop:24}}>E-arveldus eeldab teenusepakkuja seadistust. Funktsioonide saadavus täpsustub enne tellimuste avamist.</p></div></section></>;const p=pages[key];if(!p)notFound();if(key==='demo'||key==='kontakt')return <><section className="page-hero"><div className="shell"><div className="eyebrow">{p.eyebrow}</div><h1>{key==='demo'?'Leiame sobiva demoaja.':'Räägime sinu arveldusest.'}</h1><p className="lead">{key==='demo'?'Kirjelda, mida soovid näha. Vastame e-posti teel ja lepime aja kokku.':'Saada küsimus või kirjelda oma vajadust. Vastame e-posti teel.'}</p></div></section><section className="section"><div className="shell form-shell"><ContactForm kind={key==='demo'?'demo':'inquiry'}/></div></section></>;return <><section className="page-hero"><div className="shell"><div className="eyebrow">{p.eyebrow}</div><h1>{p.title}</h1><p className="lead">{p.description}</p><div className="actions"><Link className="button" href="/kontakt">Räägime lähemalt</Link><Link className="button secondary" href="/lahendused">Vaata lahendusi</Link></div></div></section><section className="section"><div className="shell split"><div><div className="eyebrow">INVO</div><h2>Selgem töövoog, vähem käsitööd.</h2><p className="copy">{p.description}</p></div><div className="card"><h3>Olulised teemad</h3><ul className="list">{p.points.map(x=><li key={x}>{x}</li>)}</ul>{['lahendused','automatiseerimine','abi/arved-ja-maksed'].includes(key)&&<Link className="button" href="/lahendused/ai-arveassistent">Proovi AI-arveassistenti →</Link>}</div></div></section>{['blogi','abi','ressursid'].includes(key)&&<section className="section"><div className="shell"><h2>Sirvi sisu</h2><div className="link-grid">{(key==='blogi'?['blogi/mis-on-e-arve','blogi/korduv-arveldus']:['abi/konto','abi/arved-ja-maksed','abi/integratsioonid-ja-api']).map(x=><Link key={x} className="link-card" href={'/'+x}>{pages[x].title} →</Link>)}</div></div></section>}<section className="section alt"><div className="shell"><div className="section-head"><div className="eyebrow">Avasta edasi</div><h2>Leia oma järgmine samm.</h2></div><div className="link-grid"><Link className="link-card" href="/lahendused">Kõik lahendused →</Link><Link className="link-card" href="/hinnad">Hinnad →</Link><Link className="link-card" href="/kontakt">Kontakt →</Link></div></div></section></>}
+import { ContactForm } from '@/components/contact-form';
+import { FinanceLibrary } from '@/components/inner-page';
+import { Cards, Catalog, Home, Pricing, Product } from '@/components/site';
+import { WorkspacePage } from '@/components/workspace';
 
-
+type Props = { params: Promise<{slug:string[]}>; searchParams: Promise<{agent?:string;error?:string}> };
+const names:Record<string,string[]> = {
+  '':['Home','Avaleht'], agents:['AI Agents','AI-agendid'], pricing:['Pricing','Hinnad'], login:['Login','Logi sisse'],
+  start:['Get Started','Alusta'], solutions:['Solutions','Lahendused'], about:['About','Meist'], contact:['Contact','Kontakt'],
+  dashboard:['Dashboard','Töölaud'],admin:['Administration','Haldus'],'agents/finance/invoices':['Invoice preview','Näidisarve'],
+};
+export async function generateMetadata({params}:Props):Promise<Metadata>{
+  const {key,et} = language((await params).slug.join('/'));
+  if (Object.hasOwn(names,key)) return {title:names[key][Number(et)]};
+  const item = product(key.split('/')[1]);
+  if (key.startsWith('agents/') && item) return {title:item.name,description:et?item.et:item.en};
+  if (Object.hasOwn(pages,key)) return {title:pages[key].title, description:pages[key].description};
+  return {};
+}
+export default async function ContentPage({params,searchParams}:Props){
+  const path = (await params).slug.join('/');
+  const {key,et} = language(path);
+  const t = (en:string,local:string)=>et?local:en;
+  if (!key) return <Home et/>;
+  if (key==='agents') return <Catalog et={et}/>;
+  if (key==='pricing') return <Pricing et={et}/>;
+  if (key==='hinnad') redirect('/et/pricing');
+  if (['admin','login','dashboard'].includes(key)) return <WorkspacePage et={et} error={!!(await searchParams).error}/>;
+  if (key==='agents/finance/invoices' || key==='lahendused/ai-arveassistent') return <InvoiceAssistant et={et || path.startsWith('lahendused')}/>;
+  if (key.startsWith('agents/') && product(key.slice(7))) return <Product id={key.slice(7)} et={et}/>;
+  if (key==='start' || key==='contact') return <section className="hero compact"><div className="wrap">
+    <div className="pitch"><div className="tag">AI AGENT</div>
+      <h1>{key==='start'?t('Build your AI team.','Loo oma AI-tiim.'):t('Get in touch.','Võta ühendust.')}</h1>
+      <p>{t('Tell us what you need. We’ll discuss availability and pricing by email. Please leave out customer and financial data.','Kirjuta oma soovidest. Arutame võimalusi ja hindu e-posti teel. Ära lisa kliendi- ega finantsandmeid.')}</p>
+      <a className="textlink" href="mailto:tere@invo.ee">tere@invo.ee</a>
+    </div><ContactForm kind={key==='start'?'start':'inquiry'} et={et} agent={(await searchParams).agent}/>
+  </div></section>;
+  if (key==='solutions' || key==='about') return <section className="wrap section">
+    <div className="tag">{names[key][Number(et)]}</div>
+    <h1>{key==='solutions'?t('From learning to logistics.','Õppimisest logistikani.'):t('One account. Seven agents.','Üks konto. Seitse agenti.')}</h1>
+    <p>{t('AI AGENT is building specialized assistants for families, individuals and businesses. Each agent has its own tools, permissions and usage limits.','AI AGENT arendab perele, üksikisikutele ja ettevõtetele mõeldud assistente. Igal agendil on oma tööriistad, õigused ja kasutuslimiidid.')}</p>
+    <div className="actions"><Link className="button" href={url(et,'agents/finance/invoices')}>{t('Try invoice preview','Proovi näidisarvet')}</Link>
+      <Link className="button secondary" href={url(et,'contact')}>{t('Contact us','Võta ühendust')}</Link></div>
+    {key==='solutions'?<Cards et={et}/>:<div className="panel"><h3>{t('Available today','Praegu saadaval')}</h3>
+      <p>{t('Explore the products, try a sample invoice or request pilot access. Agent integrations are in development. Live payments and tax submissions are unavailable.','Tutvu toodetega, proovi näidisarvet või küsi piloodis osalemise võimalust. Liidesed on arendamisel. Makseid ei tehta ega deklaratsioone ei esitata.')}</p></div>}
+  </section>;
+  if (path==='lahendused/muegiarved') return <SalesInvoicesPage/>;
+  if (path==='lahendused/raamatupidajatele') return <AccountantsPage/>;
+  if (path==='privaatsus') return <PrivacyPage/>;
+  if (!Object.hasOwn(pages,path)) notFound();
+  return <FinanceLibrary path={path} page={pages[path]}/>;
+}

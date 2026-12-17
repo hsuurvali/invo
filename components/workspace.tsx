@@ -1,0 +1,118 @@
+import Link from 'next/link';
+import { LockKeyhole } from 'lucide-react';
+import { connected, getPlans, getWorkspace } from '@/lib/service';
+import { product, url, type Plan } from '@/lib/agents';
+
+function Item({plan}:{plan:Pick<Plan,'product'|'tier'>}) {
+  return <><input type="hidden" name="product" value={plan.product}/><input type="hidden" name="tier" value={plan.tier}/></>;
+}
+
+export async function WorkspacePage({et,error}:{et:boolean;error:boolean}) {
+  const account = await getWorkspace();
+  const t = (en:string,local:string)=>et?local:en;
+  const lang = <input type="hidden" name="lang" value={et?'et':'en'}/>;
+  const warning = error && <p role="alert">{t('Request failed. Check your access, quota and connection.', 'Päring ebaõnnestus. Kontrolli ligipääsu, kasutuslimiiti ja ühendust.')}</p>;
+  if (!account) return <section className="wrap section narrow">
+    <div className="panel"><LockKeyhole/><h1>{t('Login','Logi sisse')}</h1>{warning}
+      {connected ? <form method="post" action="/workspace">{lang}
+        <label>{t('Personal access key','Isiklik ligipääsuvõti')}<input type="password" autoComplete="current-password" name="key" required/></label>
+        <button className="button" name="action" value="login">{t('Open dashboard','Ava töölaud')}</button>
+      </form>: <p>{t('The private workspace is not connected on this site. Login is unavailable.', 'Privaatne töölaud pole selle lehega ühendatud. Sisselogimine pole saadaval.')}</p>}
+      <Link className="textlink" href={url(et,'start')}>{t('Request access','Küsi ligipääsu')} →</Link>
+      <Link className="textlink" href={url(et,'agents/finance/invoices')}>{t('Try the invoice preview','Proovi näidisarvet')} →</Link>
+    </div>
+  </section>;
+  const plans = await getPlans();
+  const admin = account.scope === 'admin';
+  const owner = account.scope === 'owner';
+  const active = account.subscriptions?.filter(s=>s.state==='active' && s.deployment);
+  const title = (p:Plan)=>product(p.product)?.name+' · '+product(p.product)?.tiers[p.tier==='core'?0:1];
+  const states: Record<string,string> = {pending:'Ootab kinnitust', running:'Töös', failed:'Tõrge', returned:'Vastus saadud', rejected:'Tagasi lükatud', active:'Aktiivne',requested:'Taotletud',cancelled:'Lõpetatud',owner:'Omanik',member:'Liige',admin:'Haldur'};
+  const state = (key:string)=>et ? states[key] || key : key;
+  return <section className="wrap section workspace">
+    <div className="tag">{account.actor} · {state(account.scope)}</div>
+    <h1>{admin?t('Administration','Haldus'):t('Dashboard','Töölaud')}</h1>
+    <form method="post" action="/workspace">{lang}<button className="textlink" name="action" value="logout">{t('Sign out','Logi välja')}</button></form>
+    {warning}
+    {admin ? <>
+      <h2>{t('Access requests','Ligipääsutaotlused')}</h2>
+      <p>{t('Grant access manually. No payment is processed.', 'Ligipääsu kinnitamine on käsitsi. Makset ei tehta.')}</p>
+      {account.requests.map(r=><form key={r.tenant+r.product} method="post" action="/workspace" className="panel">
+        {lang}<Item plan={r}/><input type="hidden" name="tenant" value={r.tenant}/>
+        <strong>{r.name} · {title(r)}</strong>
+        <button name="action" value="activate" className="button">{t('Grant access','Anna ligipääs')}</button>
+      </form>)}
+      <h2>{t('Subscription packages','Tellimuste paketid')}</h2>
+      <p>{t('Leave the monthly price blank for a quote. Limits apply to all accounts on the plan.', 'Pakkumispõhise hinna jaoks jäta hind tühjaks. Limiit kehtib kõigile paketi kasutajatele.')}</p>
+      <div className="grid">{plans.map(p=><form className="panel" method="post" action="/workspace" key={p.product+p.tier}>
+        {lang}<Item plan={p}/><h3>{title(p)}</h3>
+        <label>{t('EUR per month','Eurot kuus')}<input name="price" type="number" step=".01" min="0" max="1000000" defaultValue={p.monthly_cents==null?'':p.monthly_cents/100}/></label>
+        <label>{t('Monthly task limit','Kuulimiit')}<input name="limit" type="number" required min="1" max="1000000" defaultValue={p.monthly_tasks}/></label>
+        <button name="action" value="price" className="button">{t('Save','Salvesta')}</button>
+      </form>)}</div>
+    </> : <>
+      <h2>{t('Subscriptions & usage','Tellimused ja kasutus')}</h2>
+      <p>{t('Manual access only. No charges. Each approved model attempt counts toward the monthly limit.', 'Käsitsi kinnitamine, makseid ei tehta. Iga kinnitatud mudelipäring läheb kuulimiidi arvestusse.')}</p>
+      {account.subscriptions.map(s=><div key={s.product} className="panel">
+        <h3>{title(s)} · {state(s.state)}</h3>
+        <p>{s.used} / {s.monthly_tasks} {t('attempts','päringut')} · {s.tokens} {t('reported tokens','teadaolevat tokenit')} · {s.deployment || t('Model offline','Mudel ühendamata')}</p>
+        {owner && s.state!=='cancelled' && <form method="post" action="/workspace">
+          {lang}<Item plan={s}/><label><input type="checkbox" required/> {t('Stop access and reject pending tasks','Lõpeta ligipääs ja lükka ootel tööd tagasi')}</label>
+          <button name="action" value="cancel" className="textlink">{t('Cancel plan','Lõpeta tellimus')}</button>
+        </form>}
+      </div>)}
+      {owner && <form method="post" action="/workspace" className="actions">{lang}
+        <select name="package" required aria-label={t('Package','Pakett')} defaultValue=""><option value="" disabled>{t('Choose agent and plan','Vali agent ja pakett')}</option>
+          {plans.filter(p=>!account.subscriptions.some(s=>s.product===p.product && s.state==='active')).map(p=>
+            <option key={p.product+p.tier} value={p.product+'/'+p.tier}>{title(p)}</option>)}
+        </select>
+        <button className="button" name="action" value="request">{t('Request plan','Taotle paketti')}</button>
+      </form>}
+      {account.learning && <section className="panel">
+        <h3>AI KIDS · {t('Family learning','Pereõpe')}</h3>
+        <p>{t('Fixed exercises only. Open chat and personal profiles are disabled.', 'Ainult ettevalmistatud ülesanded. Avatud vestlus ja isikuprofiilid on suletud.')}</p>
+        {owner && <form method="post" action="/workspace">
+          {lang}<label>{t('Age group','Vanuserühm')}
+            <select name="band" defaultValue={account.learning.band}>
+              {['6-9','10-12','13-17'].map(b=><option key={b}>{b}</option>)}
+            </select>
+          </label>
+          <label><input type="checkbox" name="enabled" defaultChecked={account.learning.enabled}/>
+            {t('Allow this household to view exercises','Luba perele harjutused')}</label>
+          <button className="button" name="action" value="learning">{t('Save parental controls','Salvesta vanemlikud seaded')}</button>
+        </form>}
+        {account.learning.enabled ? <details key={account.learning.band}>
+          <summary>{account.learning.band} · {t('Practice together','Harjutame koos')}</summary>
+          <p>{{
+            '6-9':t('Draw three stars. Add two more. Count the stars aloud.', 'Joonista kolm tähte. Lisa veel kaks. Loenda tähed valjusti.'),
+            '10-12':t('A recipe for four uses 300 g of flour. How much for six? Explain your reasoning.', 'Nelja portsjoni jaoks kulub 300 g jahu. Kui palju kulub kuue jaoks? Selgita arvutust.'),
+            '13-17':t('Compare two accounts of the same event. Identify a claim, evidence and an assumption in each.', 'Võrdle kaht kirjeldust samast sündmusest. Leia mõlemast väide, tõend ja eeldus.'),
+          }[account.learning.band]}</p>
+        </details>:<p>{t('Exercises locked','Harjutused lukus')}</p>}
+      </section>}
+      {account.invoices.length>0 && <><h2>AI FINANCE AGENT</h2>
+        <p>{t('Recent invoices · Recorded balance in EUR','Viimased arved · Teadaolev jääk eurodes')}</p>
+        {account.invoices.map(i=><div className="panel" key={i.number}>{i.number} · {i.due} · {((i.total-i.paid)/100).toFixed(2)} €
+          <p>{i.checked || t('Receipts not checked','Laekumised kontrollimata')} {i.paused && t('Paused','Peatatud')}</p></div>)}</>}
+      <h2>{t('Agent activity','Agentide tegevus')}</h2>
+      <p>{t('Text drafts only. Approval sends the prompt to the configured model. Do not include personal or sensitive data.', 'Ainult tekstimustandid. Kinnitus saadab ülesande seadistatud mudelile. Ära sisesta isikuandmeid ega tundlikku teavet.')}</p>
+      {active.length>0 && <form method="post" action="/workspace" className="panel">{lang}
+        <select name="product" aria-label="Agent">{active.map(s=><option key={s.product} value={s.product}>{product(s.product)?.name}</option>)}</select>
+        <label>{t('Task','Ülesanne')}<textarea name="prompt" required maxLength={4000}/></label>
+        <button className="button" name="action" value="draft">{t('Request owner approval','Küsi omaniku kinnitust')}</button>
+      </form>}
+      <h3>{t('Task history','Tööde ajalugu')}</h3>
+      {!account.tasks.length && <p>{t('No tasks yet.','Ülesandeid pole.')}</p>}
+      {account.tasks.map(task=><article key={task.id} className="panel">
+        <strong>{product(task.product)?.name} · {state(task.state)}</strong>
+        <p>{task.actor} · {task.created} · {task.model}</p>
+        <pre>{task.prompt}</pre>{task.result && <pre>{task.result}</pre>}
+        {owner && task.state==='pending' && <form className="actions" method="post" action="/workspace">
+          {lang}<input name="task" type="hidden" value={task.id}/>
+          <button name="action" value="approve" className="button">{t('Approve model request','Kinnita mudelipäring')}</button>
+          <button name="action" value="reject" className="button secondary">{t('Reject','Lükka tagasi')}</button>
+        </form>}
+      </article>)}
+    </>}
+  </section>;
+}

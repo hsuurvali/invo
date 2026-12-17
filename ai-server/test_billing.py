@@ -54,7 +54,7 @@ def client(monkeypatch):
                     tenant = db.execute(
                         "INSERT INTO tenants(name) VALUES(%s) RETURNING id", (company,)
                     ).fetchone()["id"]
-                    for scope in ("billing", "receipts", "read", "lab"):
+                    for scope in ("billing", "receipts", "read", "lab", "member", "admin", "owner"):
                         db.execute(
                             "INSERT INTO credentials(digest,tenant,actor,scope) VALUES(%s,%s,'user',%s)",
                             (digest(company + scope), tenant, scope),
@@ -235,3 +235,63 @@ def test_late_catchup_and_untrusted_ai(client, monkeypatch):
         7,
     ]
     assert not worker.process(mail.append, NOW)
+
+def test_platform(client, monkeypatch):
+    base = "/v1/platform/"
+    owner, member, admin = map(headers, ("Aowner", "Amember", "Badmin"))
+    login = client.post(base + "login", headers=owner)
+    session = headers(login.json()["token"])
+    assert client.get(base + "me", headers=session).json()["scope"] == "owner"
+    client.post(base + "logout", headers=session)
+    assert client.get(base + "me", headers=session).status_code == 401
+    assert client.get(base + "me").status_code == 403
+    plan = {"product": "office", "tier": "core"}
+    price = dict(plan, monthly_cents=795, monthly_tasks=1)
+    assert client.put(base + "price", json=price, headers=owner).status_code == 403
+    assert client.put(base + "price", json=price, headers=admin).is_success
+    assert price in client.get(base + "plans").json()
+    assert client.post(base + "request", json=plan, headers=member).status_code == 403
+    for product in ("office", "finance"):
+        assert client.post(base + "request", json=dict(plan, product=product), headers=owner).is_success
+        request = client.get(base + "me", headers=admin).json()["requests"][0]
+        request.pop("name")
+        assert client.post(base + "activate", json=request, headers=admin).is_success
+    assert len(client.get(base + "me", headers=owner).json()["subscriptions"]) == 2
+    body = {"product": "office", "prompt": "Prepare a draft"}
+    assert client.post(base + "draft", json=body, headers=member).status_code == 422
+    monkeypatch.setenv("AGENT_ROUTES", '{"office":{"model":"test","url":"http://invalid.local"}}')
+    def propose():
+        return client.post(base + "draft", json=body, headers=member).json()["id"]
+    task = propose()
+    assert not client.get(base + "me", headers=headers("Bowner")).json()["tasks"]
+    assert client.post(base + "approve/" + task, headers=member).status_code == 403
+    assert client.post(base + "approve/" + task, headers=headers("Bowner")).status_code == 409
+    def unavailable(*args, **kwargs):
+        raise api.httpx.ConnectError("offline")
+    monkeypatch.setattr(api.httpx, "post", unavailable)
+    assert client.post(base + "approve/" + task, headers=owner).status_code == 502
+    state = client.get(base + "me", headers=owner).json()
+    assert state["tasks"][0]["state"] == "failed"
+    assert client.post(base + "approve/" + task, headers=owner).status_code == 409
+    assert client.post(base + "approve/" + propose(), headers=owner).status_code == 429
+    assert client.post(base + "cancel", json=plan, headers=owner).is_success
+    assert client.post(base + "draft", json=body, headers=member).status_code == 409
+
+def test_family_approval(client, monkeypatch):
+    base = "/v1/platform/"
+    owner, member, admin = map(headers, ("Aowner", "Amember", "Badmin"))
+    policy = {"band": "10-12", "enabled": True}
+    plan = {"product": "kids", "tier": "core"}
+    assert client.put(base + "learning", json=policy, headers=owner).status_code == 409
+    tenant = client.get(base + "me", headers=owner).json()["tenant"]
+    assert client.post(base + "request", json=plan, headers=owner).is_success
+    assert client.post(base + "activate", json=dict(plan, tenant=tenant), headers=admin).is_success
+    assert not client.get(base + "me", headers=member).json()["learning"]["enabled"]
+    assert client.put(base + "learning", json=policy, headers=member).status_code == 403
+    assert client.put(base + "learning", json=policy, headers=owner).is_success
+    assert client.get(base + "me", headers=member).json()["learning"] == policy
+    monkeypatch.setenv("AGENT_ROUTES", '{"kids":{"model":"test","url":"http://invalid.local"}}')
+    body = {"product": "kids", "prompt": "not permitted"}
+    assert client.post(base + "draft", json=body, headers=owner).status_code == 422
+    assert client.post(base + "cancel", json=plan, headers=owner).is_success
+    assert client.get(base + "me", headers=member).json()["learning"] is None

@@ -1,4 +1,8 @@
 import type { MetadataRoute } from 'next';
 import { allPaths } from '@/lib/content';
-export default function sitemap():MetadataRoute.Sitemap{return [{url:'https://invo.ee/'},...allPaths.map(x=>({url:`https://invo.ee/${x}`}))]}
-
+import { platformPaths, url } from '@/lib/agents';
+export default function sitemap(): MetadataRoute.Sitemap {
+  const paths = platformPaths.filter(x=>!['dashboard','admin','login'].includes(x));
+  return [...new Set([...paths.flatMap(x=>[url(false,x),url(true,x)]),...allPaths.map(x=>'/'+x)])]
+    .map(path=>({url:'https://invo-two-rouge.vercel.app'+path}));
+}

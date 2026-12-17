@@ -48,3 +48,52 @@ CREATE TABLE IF NOT EXISTS audit (
   action text NOT NULL,
   at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Platform keys are separate from existing machine credentials.
+ALTER TABLE credentials DROP CONSTRAINT IF EXISTS credentials_scope_check;
+ALTER TABLE credentials ADD CONSTRAINT credentials_scope_check
+  CHECK (scope IN ('billing','receipts','read','lab','owner','member','admin'));
+
+CREATE TABLE IF NOT EXISTS packages (
+  product text NOT NULL,
+  tier text NOT NULL,
+  monthly_cents integer CHECK (monthly_cents >= 0),
+  monthly_tasks integer NOT NULL CHECK (monthly_tasks > 0),
+  PRIMARY KEY (product,tier)
+);
+INSERT INTO packages(product,tier,monthly_tasks)
+SELECT product,tier,base * multiplier
+FROM (VALUES ('kids',60),('office',150),('finance',100),('marketing',120),
+             ('sales',130),('advanced',40),('enterprise',500)) p(product,base)
+CROSS JOIN (VALUES ('core',1),('pro',4)) t(tier,multiplier)
+ON CONFLICT DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS subscriptions (
+  tenant uuid NOT NULL REFERENCES tenants,
+  product text NOT NULL,
+  tier text NOT NULL,
+  state text NOT NULL CHECK (state IN ('requested','active','cancelled')),
+  PRIMARY KEY (tenant,product),
+  FOREIGN KEY (product,tier) REFERENCES packages
+);
+CREATE TABLE IF NOT EXISTS agent_tasks (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant uuid NOT NULL,
+  product text NOT NULL,
+  actor text NOT NULL,
+  prompt text NOT NULL,
+  state text NOT NULL CHECK (state IN ('pending','rejected','running','failed','returned')),
+  model text, result text, tokens integer,
+  created timestamptz NOT NULL DEFAULT now(),
+  started timestamptz,
+  FOREIGN KEY (tenant,product) REFERENCES subscriptions
+);
+CREATE INDEX IF NOT EXISTS task_activity ON agent_tasks(tenant,created DESC);
+CREATE INDEX IF NOT EXISTS task_usage ON agent_tasks(tenant,product,started);
+
+-- Store one household policy per tenant without names or birth dates.
+CREATE TABLE IF NOT EXISTS learning_policy (
+  tenant uuid PRIMARY KEY REFERENCES tenants,
+  band text NOT NULL CHECK (band IN ('6-9','10-12','13-17')),
+  enabled boolean NOT NULL DEFAULT false
+);

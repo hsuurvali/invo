@@ -1,28 +1,27 @@
-# INVO
+# AI AGENT
 
-Premium Estonian invoicing SaaS. Phase 1 is a public marketing site built with Next.js App Router, React, TypeScript and Tailwind CSS.
+Next.js platform with English and Estonian product pages. The original Estonian finance library is still available at its established paths. The old invoice preview link and both new localized Finance preview routes work without credentials. Samples use fixed numbers in the browser. The contact, access, demo and partnership forms open email drafts.
 
-## Avaleht
+## Development
 
-Avaleht tutvustab INVO teenust näidisarve, laekumiste ja maksemeeldetuletuste kaudu. Näidistöölaua ja illustratsioonide lähtekood on failides `components/home-dashboard.tsx` ja `components/home-art.tsx`. Avalehe kujundus asub failis `app/home.css`. Plus Jakarta Sans laaditakse kohalikust npm-i paketist. Hinnad pärinevad ühisest seadistusest. Piloodi ajal suunavad avalehe hinnakaardid kontaktivormile.
+Use Node 22 or newer and run `npm ci`, then `npm run dev`. Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` before release. Start the production build on port 3187 with `npm start -- -p 3187` and run `node tests/routes.mjs` to check the sitemap, internal navigation, anchors, brand and headings. A different origin can be passed as the last argument.
 
-## INVO AI-arveassistent
+## Service boundary
 
-The public site includes an interactive Estonian preview at [AI-arveassistent](/app/%5B...slug%5D/page.tsx) on the route `/lahendused/ai-arveassistent`. It uses sample data. Pilot inquiries open an email draft. The private [AI SERVER 001 service](ai-server/README.md) runs separately from Vercel. It supports scheduled PDF delivery, receipt reconciliation and overdue reminders. No client credentials belong in the Next.js app.
+The public site runs on Vercel without secrets. Set the server-only AGENT_SERVICE_URL to a trusted HTTPS origin reachable through a private gateway from the Next.js server to enable login, price lookup and workspace actions. The gateway only needs /v1/platform/* for the website. Keep PostgreSQL, Redis, SMTP, model ports and machine credentials private. Default Compose ingress listens on loopback. Provision and secure connectivity separately.
 
-## Local development
+See [AI Server](ai-server/README.md) for private deployment, backup and billing operations. Apply schema.sql with the init service on upgrades before starting the API. Existing /v1/invoices, /v1/open and worker integrations retain their scopes. Active Finance account owners can see recent balances. Scheduling approved invoices and supplying authoritative receipt snapshots still require separate service credentials. This site cannot transfer money or submit tax filings.
 
-Node.js 22 or newer. Run `npm ci` then `npm run dev`. Validate with `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`.
+## Pilot access
 
-## Deployment
+Use the existing db.py issue and revoke commands with a company, a unique actor and a scope. An owner requests or cancels product subscriptions, approves model requests, and controls age-specific family exercises. A member shares the tenant's task history and proposes text drafts. An admin grants access to requested plans across tenants and changes global prices and task limits. Keep administrator keys separate. Use only a dedicated family tenant for family exercises. Never distribute workspace keys to children.
 
-Import `hsuurvali/invo` into Vercel. Framework Preset: Next.js. Root Directory: `./`. No static export or custom output directory. The public Phase 1 site needs no environment variables. `.env.example` documents future configuration.
+Login exchanges a personal key for an opaque one-hour session. Redis stores the association with the credential digest. Revocation is checked on each call. There is no self-registration, automated billing or payment processor. Prices are blank until configured at /admin. Package names live in lib/agents.ts. The database seeds two tiers per product with editable pilot limits. Changing tier on an active product requires cancellation first. Counters include failed model attempts and reset by UTC month.
 
-## Scope and architecture
+## Agent execution
 
-Public pages are defined in `lib/content.ts`; shared layout and components live in `components/`. Prices are stored centrally. The dashboard is an illustration with sample data. The contact and demo forms prepare a message in the visitor's email application; there is no server-side submission or booking provider yet. Cookie preferences are saved in browser local storage; analytics and marketing trackers are not installed. The help panel searches curated local links and its messages view states that live chat is unavailable. The public website has no sign-in, customer database, live invoicing, payment processing, e-invoice delivery or connected integrations. Public pages state these limits explicitly. The public preview does not submit user data to the private service.
+Set AGENT_ROUTES on the private API to a JSON object mapping product ids to OpenAI-compatible chat completion endpoints. Each entry supplies url and model and optionally key. For example, an internal deployment could use `{"office":{"url":"http://vllm:8000/v1/chat/completions","model":"office-model"}}`. Match model aliases to the deployed service. Use a protected secret injector for credentials. The API container only joins the core network. Route external inference through a restricted internal gateway with approved outbound access.
 
-The accountants page uses an original generated office photograph in `public/accountants-office.jpg`. Its partner inquiry form also opens a prepared email; the privacy link leads to `/privaatsus`. The privacy page describes the current public site's data flow and explicitly identifies information that must be completed and legally reviewed before SaaS accounts launch.
+No routes are enabled by default. AI Kids never calls a model. Other products have individual system instructions, output budgets, deployment choices and usage limits. Owner approval authorizes a single text request. Responses are drafts and have no tool privileges. A user must explicitly approve sending data to the configured endpoint. Requests and results are stored in the workspace database. Review retention, privacy, access policy, recovery, monitoring and gateway configuration before onboarding customers. Automated third-party actions, open child chat, payroll, filing and banking remain unavailable.
 
-Phase 2 adds PostgreSQL, secure authentication, organizations, membership roles and onboarding. Follow with customer and invoice domain models, server-side financial calculations and PDFs. Legal content requires counsel review before service launch.
-
+Run the private integration tests with a disposable PostgreSQL database set as TEST_DATABASE_URL and the dependencies in ai-server/requirements-test.txt. Run `python -m pytest -q` inside ai-server. No live model or mail account is needed.

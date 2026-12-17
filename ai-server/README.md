@@ -1,6 +1,6 @@
-# AI SERVER 001 · INVO AI-arveassistent
+# AI SERVER 001 · AI FINANCE AGENT
 
-INVO avaliku veebilehe tee on `/lahendused/ai-arveassistent`. Sealne prooviarve töötab brauseris. Päring avab kirja aadressile tere@invo.ee. Veebileht ei saa arveid saata ega privaatset API-t kasutada.
+AI AGENTi näidisarve töötab brauseris aadressidel `/agents/finance/invoices` ja `/et/agents/finance/invoices`. Endine aadress jääb alles. Ühendatud töölaual näeb aktiivse finantspaketi omanik oma ettevõtte arvejääke. Arvete saatmise, laekumiste ja peatamise õigused jäävad eraldi teenusevõtmetele.
 
 Siinne eraldi käivitatav piloot võtab arveldustarkvaralt vastu kinnitatud PDF-i, saadab selle määratud ajal ning võrdleb tasumata jääki usaldatud laekumisallikaga. Ta ei koosta maksuarvestust, ei tee ülekandeid ega saada e-arveid operaatorile. Kasutaja enda n8n ja MariaDB jäävad olemasolevasse keskkonda. Nende andmed ja ühendus puuduvad sellest repost.
 

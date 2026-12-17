@@ -1,9 +1,11 @@
-export function HomeLogo() {
-  return <span className="invo-wordmark">
-    <svg viewBox="0 0 34 32" fill="none" aria-hidden="true">
-      <path d="M1 7 11 22 17 13 13 7Z" fill="currentColor"/>
-      <path d="M10 26 24 4H34L20 26Z" fill="var(--brand-accent,#53f2bb)"/>
-    </svg>
-    INVO
+import Image from 'next/image';
+
+export function AgentEmblem() {
+  return <span className="agent-emblem">
+    <Image src="/ai-agent.png" alt="" width={738} height={1600} sizes="56px" loading="eager"/>
   </span>;
+}
+
+export function HomeLogo() {
+  return <span className="invo-wordmark"><AgentEmblem/>AI AGENT</span>;
 }

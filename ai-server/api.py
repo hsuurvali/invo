@@ -1,5 +1,6 @@
 import os
 import time
+import secrets
 from base64 import b64decode
 from datetime import UTC, date, datetime
 from uuid import UUID
@@ -28,6 +29,7 @@ from pydantic import (
 from redis import Redis
 
 import lab
+from agent_api import mount
 from db import audit, connect, digest
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -59,6 +61,11 @@ async def invalid(request, error):
 def authorize(*scopes):
     def identify(auth: HTTPAuthorizationCredentials = Depends(bearer)):
         key = digest(auth.credentials)
+        if auth.credentials.startswith("session."):
+            stored = cache.get("session:" + key)
+            if not stored:
+                raise HTTPException(401)
+            key = stored.decode()
         with connect() as db:
             user = db.execute(
                 "SELECT actor,tenant,scope FROM credentials WHERE digest=%s AND enabled",
@@ -80,6 +87,24 @@ def authorize(*scopes):
         return user
 
     return identify
+
+
+@app.post("/v1/platform/login")
+def login(auth: HTTPAuthorizationCredentials = Depends(bearer),
+          user=Depends(authorize("admin", "owner", "member"))):
+    if auth.credentials.startswith("session."):
+        raise HTTPException(401)
+    token = "session." + secrets.token_urlsafe(36)
+    cache.setex("session:" + digest(token), 3600, digest(auth.credentials))
+    return {"token": token}
+
+
+@app.post("/v1/platform/logout")
+def logout(auth: HTTPAuthorizationCredentials = Depends(bearer)):
+    cache.delete("session:" + digest(auth.credentials))
+
+
+mount(app, authorize)
 
 
 class Invoice(BaseModel):

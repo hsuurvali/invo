@@ -41,7 +41,7 @@ if __name__ == "__main__":
     parser.add_argument("operation", choices=["init", "issue", "revoke"])
     parser.add_argument("--company")
     parser.add_argument("--actor")
-    parser.add_argument("--scope", choices=["billing", "receipts", "read", "lab"])
+    parser.add_argument("--scope", choices=["billing", "receipts", "read", "lab", "member", "owner", "admin"])
     args = parser.parse_args()
     with connect() as db:
         if args.operation == "init":
