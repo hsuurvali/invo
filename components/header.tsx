@@ -35,15 +35,16 @@ export function Header() {
   const locale = et ? 'et' : 'en';
   const query = useSearchParams();
   const selected = new URLSearchParams();
-  if (key==='start') {
-    for (const field of ['agent','tier']) {
+  if (key==='start' || key==='pricing') {
+    for (const field of ['agent','tier','bundle']) {
       const value = query.get(field);
       if (value) selected.set(field,value);
     }
   }
   const counterpart = legacy ? equivalents.get(key) : key;
   const other = url(!et, counterpart ?? 'agents/finance') + (selected.size ? '?' + selected : '');
-  const start = url(et,'start') + (key.startsWith('agents/') ? '?agent='+key.split('/')[1] : '');
+  const start = url(et,'start') + (key.startsWith('agents/') ? '?agent='+key.split('/')[1]
+    : selected.size ? '?'+selected : '');
   const [panel,setPanel] = useState<'navigation'|'languages'|null>(null);
   const mast = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);

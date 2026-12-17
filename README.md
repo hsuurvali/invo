@@ -18,6 +18,12 @@ Use the existing db.py issue and revoke commands with a company, a unique actor 
 
 Login exchanges a personal key for an opaque one-hour session. Redis stores the association with the credential digest. Revocation is checked on each call. There is no self-registration, automated billing or payment processor. Prices are blank until configured at /admin. Package names live in lib/agents.ts. The database seeds two tiers per product with editable pilot limits. Requesting a new tier leaves active access in place until an admin grants the change. Admins can decline requests. Quota is reserved once at approval, including later failures or cancellations, and resets by UTC month. Switching tiers does not reset usage. AI Kids exercises run without model calls or inference charges.
 
+## Product subscriptions
+
+Each of the seven products has two independently priced plans. Sign in at /admin with an administrator key. Save the monthly EUR price and usage limit for each tier. An empty field requests a quote, while an explicit zero publishes a free plan. No legacy INVO prices are imported. The product pages, pricing selector, access form and dashboard read the same catalog. Without a service connection the site shows proposed limits and prices on request.
+
+Visitors can assemble a selection at /pricing and review it at /start. Only product and tier identifiers are stored in the URL. The public form prepares an email. It does not activate subscriptions. Owners can request up to seven plans in one transaction at /dashboard via POST /v1/platform/bundle. The request accepts a plans list of product and tier pairs. One plan per product is allowed. Admins approve or decline each product separately. Active totals exclude pending and cancelled plans. Estimates use the current catalog in integer cents and flag outstanding quotes. No bundle discount, automatic charge or payment collection is applied.
+
 ## Agent execution
 
 Apply the idempotent schema before upgrading the API and worker together. The Compose API uses AGENT_EXECUTION=queue. The inference service claims approved requests from PostgreSQL with row locks. Scale the number of workers with `docker compose up -d --scale inference=2` as measured capacity permits. Each worker handles one request at a time. Standalone API deployments retain synchronous execution by default. Use queue mode for slow models.

@@ -43,6 +43,14 @@ export async function POST(request: NextRequest) {
     case 'decline':
     case 'activate': body = {...item, tenant:field('tenant')}; break;
     case 'cancel': break;
+    case 'bundle': {
+      const plans = form.getAll('package').map(value => {
+        const [product,tier] = String(value).split('/');
+        return {product,tier};
+      });
+      body = {plans};
+      break;
+    }
     case 'request': {
       const [product,tier] = field('package').split('/');
       body = {product,tier}; break;
@@ -57,5 +65,9 @@ export async function POST(request: NextRequest) {
     default: return new Response(null, {status:400});
   }
   const res = await service(path, session, body);
+  if (action==='price') {
+    const target = /^[a-z]+$/.test(item.product) ? '#price-'+item.product : '';
+    return go('/admin' + (res?.ok ? target : '?error=1'));
+  }
   return go('/dashboard' + (res?.ok ? '' : '?error=1'));
 }

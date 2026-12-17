@@ -17,6 +17,11 @@ class Change(BaseModel):
     tier: Literal["core", "pro"]
 
 
+class Bundle(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    plans: list[Change] = Field(min_length=1, max_length=7)
+
+
 class Price(Change):
     monthly_cents: int | None = Field(strict=True, ge=0, le=100000000)
     monthly_tasks: int = Field(strict=True, ge=1, le=1000000)
@@ -109,20 +114,31 @@ def mount(app, authorize):
             ).rowcount)
             audit(db, user, body.product, "price:" + body.model_dump_json())
 
+    def request_plans(plans, user):
+        if len({item.product for item in plans}) != len(plans):
+            raise HTTPException(422)
+        # One transaction and a stable lock order across overlapping requests.
+        with connect() as db:
+            for body in sorted(plans, key=lambda item: item.product):
+                require(db.execute(
+                    """INSERT INTO subscriptions(tenant,product,tier,state) SELECT %s,product,tier,'requested'
+                    FROM packages WHERE product=%s AND tier=%s
+                    ON CONFLICT (tenant,product) DO UPDATE SET
+                      tier=CASE WHEN subscriptions.state='active' THEN subscriptions.tier ELSE excluded.tier END,
+                      requested_tier=CASE WHEN subscriptions.state='active' THEN excluded.tier END,
+                      state=CASE WHEN subscriptions.state='active' THEN 'active' ELSE 'requested' END
+                    WHERE subscriptions.state <> 'active' OR subscriptions.tier<>excluded.tier""",
+                    (user["tenant"], body.product, body.tier),
+                ).rowcount)
+                audit(db, user, body.product, "request:" + body.tier)
+
     @app.post("/v1/platform/request")
     def request(body: Change, user=owner):
-        with connect() as db:
-            require(db.execute(
-                """INSERT INTO subscriptions(tenant,product,tier,state) SELECT %s,product,tier,'requested'
-                FROM packages WHERE product=%s AND tier=%s
-                ON CONFLICT (tenant,product) DO UPDATE SET
-                  tier=CASE WHEN subscriptions.state='active' THEN subscriptions.tier ELSE excluded.tier END,
-                  requested_tier=CASE WHEN subscriptions.state='active' THEN excluded.tier END,
-                  state=CASE WHEN subscriptions.state='active' THEN 'active' ELSE 'requested' END
-                WHERE subscriptions.state <> 'active' OR subscriptions.tier<>excluded.tier""",
-                (user["tenant"], body.product, body.tier),
-            ).rowcount)
-            audit(db, user, body.product, "request:" + body.tier)
+        request_plans([body], user)
+
+    @app.post("/v1/platform/bundle")
+    def bundle(body: Bundle, user=owner):
+        request_plans(body.plans, user)
 
     @app.post("/v1/platform/activate")
     def activate(body: Activation, user=admin):

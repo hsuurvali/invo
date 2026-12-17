@@ -415,8 +415,9 @@ def test_shared_capacity_history_and_no_retry(client, monkeypatch):
     monkeypatch.setenv("AGENT_EXECUTION", "queue")
     monkeypatch.setenv("AGENT_ROUTES", ROUTES)
     with connect() as db:
-        db.execute("""INSERT INTO agent_tasks(tenant,product,actor,prompt,state)
-            SELECT %s,'office','user','legacy','pending' FROM generate_series(1,20)""", (tenant,))
+        db.execute("""INSERT INTO agent_tasks(tenant,product,actor,prompt,state,created)
+            SELECT %s,'office','user','legacy','pending',now()-n*interval '1 day'
+            FROM generate_series(1,20) AS series(n)""", (tenant,))
         db.execute("""INSERT INTO agent_tasks(tenant,product,actor,prompt,state,pool,started)
             VALUES(%s,'office','user','previous','running','gpu',now())""", (tenant,))
     task = propose(client)
@@ -434,3 +435,45 @@ def test_shared_capacity_history_and_no_retry(client, monkeypatch):
     assert len(older["tasks"]) == 2 and not older["has_more"]
     assert not any(t["approvable"] for t in older["tasks"])
     assert client.get(PLATFORM + "me?page=0", headers=OWNER).status_code == 422
+
+def test_multi_product_request_is_atomic_and_tenant_scoped(client):
+    endpoint = PLATFORM + "bundle"
+    office = {"product": "office", "tier": "core"}
+    finance = {"product": "finance", "tier": "pro"}
+    bundle = {"plans": [office, finance]}
+    for actor in (MEMBER, ADMIN, headers("Abilling")):
+        assert client.post(endpoint, json=bundle, headers=actor).status_code == 403
+    for invalid in ([], [office, dict(office, tier="pro")], [office] * 8):
+        assert client.post(endpoint, headers=OWNER, json={"plans": invalid}).status_code == 422
+    invalid = {"plans": [office, dict(finance, product="zzz")]}
+    assert client.post(endpoint, headers=OWNER, json=invalid).status_code == 409
+    assert client.get(PLATFORM + "me", headers=OWNER).json()["subscriptions"] == []
+    assert client.post(endpoint, headers=OWNER, json=bundle).is_success
+    assert client.get(PLATFORM + "me", headers=headers("Bowner")).json()["subscriptions"] == []
+    state = client.get(PLATFORM + "me", headers=OWNER).json()
+    assert len(state["subscriptions"]) == 2
+    assert all(s["state"] == "requested" for s in state["subscriptions"])
+    for item in bundle["plans"]:
+        assert client.post(PLATFORM + "activate", headers=ADMIN,
+                           json=dict(item, tenant=state["tenant"])).is_success
+    assert client.post(PLATFORM + "cancel", headers=OWNER, json=finance).is_success
+    subs = client.get(PLATFORM + "me", headers=OWNER).json()["subscriptions"]
+    assert {s["product"]: s["state"] for s in subs} == {"office": "active", "finance": "cancelled"}
+
+
+def test_per_product_catalog_and_price_isolation(client):
+    def catalog():
+        return {(p["product"], p["tier"]): p for p in client.get(PLATFORM + "plans").json()}
+
+    before = catalog()
+    assert len(before) == 14 and all(p["monthly_cents"] is None for p in before.values())
+    key = ("finance", "core")
+    update = dict(before[key], monthly_cents=0, monthly_tasks=15)
+    assert client.put(PLATFORM + "price", json=update, headers=MEMBER).status_code == 403
+    for cents in (0, 1599, None):
+        update["monthly_cents"] = cents
+        assert client.put(PLATFORM + "price", json=update, headers=ADMIN).is_success
+        assert catalog() == {**before, key: update}
+    for invalid in (-1, 0.1, 100000001):
+        assert client.put(PLATFORM + "price", json=dict(update, monthly_cents=invalid),
+                          headers=ADMIN).status_code == 422

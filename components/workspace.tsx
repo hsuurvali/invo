@@ -2,7 +2,10 @@ import { History, timestamp } from './agent-history';
 import Link from 'next/link';
 import { LockKeyhole } from 'lucide-react';
 import { connected, getPlans, getWorkspace } from '@/lib/service';
-import { product, url, type Plan } from '@/lib/agents';
+import { AccountSelection } from './plan-selection';
+import { monthlyPrice } from '@/lib/packages';
+import { monthlyTotal } from '@/lib/selection';
+import { agents, product, url, type Plan } from '@/lib/agents';
 
 function Item({plan}:{plan:Pick<Plan,'product'|'tier'>}) {
   return <><input type="hidden" name="product" value={plan.product}/><input type="hidden" name="tier" value={plan.tier}/></>;
@@ -27,7 +30,8 @@ export async function WorkspacePage({et,error,page}:{et:boolean;error:boolean;pa
   const plans = await getPlans();
   const admin = account.scope === 'admin';
   const owner = account.scope === 'owner';
-  const active = account.subscriptions?.filter(s=>s.state==='active' && s.deployment);
+  const currentPlans = account.subscriptions?.filter(s=>s.state==='active') ?? [];
+  const active = currentPlans.filter(s=>s.deployment);
   const title = (p:Plan)=>product(p.product)?.name+' · '+product(p.product)?.tiers[p.tier==='core'?0:1];
   const delivery:Record<string,string> = {
     accepted:t('Accepted by mail server','Postiserver võttis vastu'),
@@ -51,19 +55,32 @@ export async function WorkspacePage({et,error,page}:{et:boolean;error:boolean;pa
         <button name="action" value="decline" className="textlink">{t('Decline request','Lükka taotlus tagasi')}</button>
       </form>)}
       <h2>{t('Subscription packages','Tellimuste paketid')}</h2>
-      <p>{t('Leave the monthly price blank for a quote. Limits apply to all accounts on the plan.', 'Pakkumispõhise hinna jaoks jäta hind tühjaks. Limiit kehtib kõigile paketi kasutajatele.')}</p>
-      <div className="grid">{plans.map(p=><form className="panel" method="post" action="/workspace" key={p.product+p.tier}>
-        {lang}<Item plan={p}/><h3>{title(p)}</h3>
+      <p>{t('Set a monthly EUR price for each plan. Leave it blank for a quote or enter 0 for a free plan. Prices and limits apply to all accounts on the plan.', 'Määra igale paketile kuutasu eurodes. Jäta hinnapäringu jaoks väli tühjaks või sisesta tasuta paketi jaoks 0. Hind ja limiit kehtivad kõigile paketi kasutajatele.')}</p>
+      {!plans.length && <p role="alert">{t('Unable to load prices.','Hindu ei õnnestunud laadida.')}</p>}
+      {plans.length>0 && agents.map(a=><section className="panel" key={a.id} id={'price-'+a.id}>
+        <h3>{a.name}</h3>
+        <div className="plan-editors">{plans.filter(p=>p.product===a.id).map(p=>
+          <form method="post" action="/workspace" key={p.tier}>
+        {lang}<Item plan={p}/>
+        <div className="history-head"><b>{a.tiers[p.tier==='core'?0:1]}</b>
+          <strong>{monthlyPrice(p.monthly_cents,et)}</strong></div>
         <label>{t('EUR per month','Eurot kuus')}<input name="price" type="number" step=".01" min="0" max="1000000" defaultValue={p.monthly_cents==null?'':p.monthly_cents/100}/></label>
         <label>{t('Monthly task limit','Kuulimiit')}<input name="limit" type="number" required min="1" max="1000000" defaultValue={p.monthly_tasks}/></label>
         <button name="action" value="price" className="button">{t('Save','Salvesta')}</button>
-      </form>)}</div>
+          </form>)}</div>
+      </section>)}
     </> : <>
       <h2>{t('Subscriptions & usage','Tellimused ja kasutus')}</h2>
       <p>{t('Manual access only. No charges. Each approval uses one monthly request, including failures and cancellations. Limits reset each UTC month.', 'Käsitsi kinnitamine, makseid ei tehta. Kõik kinnitused, ka ebaõnnestunud ja tühistatud päringud, lähevad arvesse. Limiit uueneb iga kuu UTC järgi.')}</p>
+      {currentPlans.length>0 && <div className="selection-total">
+        <span>{t('Active plans','Aktiivsed paketid')} · {currentPlans.length}</span>
+        <strong>{monthlyTotal(currentPlans,et)}</strong>
+      </div>}
+      {owner && <AccountSelection et={et} plans={plans} subscriptions={account.subscriptions}/>}
       {!account.subscriptions.length && <p>{t('No subscriptions yet.','Tellimusi veel pole.')}</p>}
       {account.subscriptions.map(s=><div key={s.product} className="panel">
         <h3>{title(s)} · {state(s.state)}</h3>
+        {s.state!=='cancelled' && <strong>{monthlyPrice(s.monthly_cents,et)}</strong>}
         {s.requested_tier && <p>{t('Change requested','Taotletud muudatus')} · {title({...s,tier:s.requested_tier})}</p>}
         {s.product!=='kids' && <>
           <p>{s.deployment ? <>{s.deployment} · {s.pool} · {s.max_tokens} {t('max output tokens','väljundtokeni piir')}</> :
@@ -84,13 +101,6 @@ export async function WorkspacePage({et,error,page}:{et:boolean;error:boolean;pa
           <button name="action" value="cancel" className="textlink">{t('Cancel plan','Lõpeta tellimus')}</button>
         </form>}
       </div>)}
-      {owner && <form method="post" action="/workspace" className="actions">{lang}
-        <select name="package" required aria-label={t('Package','Pakett')} defaultValue=""><option value="" disabled>{t('Choose agent and plan','Vali agent ja pakett')}</option>
-          {plans.filter(p=>!account.subscriptions.some(s=>s.product===p.product && s.state==='active' && s.tier===p.tier)).map(p=>
-            <option key={p.product+p.tier} value={p.product+'/'+p.tier}>{title(p)}</option>)}
-        </select>
-        <button className="button" name="action" value="request">{t('Request plan or change','Taotle paketti või muudatust')}</button>
-      </form>}
       {account.learning && <section className="panel">
         <h3>AI KIDS · {t('Family learning','Pereõpe')}</h3>
         <p>{t('Fixed exercises only. Open chat and personal profiles are disabled.', 'Ainult ettevalmistatud ülesanded. Avatud vestlus ja isikuprofiilid on suletud.')}</p>

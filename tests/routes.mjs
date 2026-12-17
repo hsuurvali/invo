@@ -66,3 +66,16 @@ for (const locale of ['', '/et']) {
   }
 }
 console.log('Verified all 14 package choices in English and Estonian');
+
+for (const locale of ['', '/et']) {
+  const combo = '?bundle=office.pro%2Cfinance.core';
+  const review = await (await fetch(origin+locale+'/start'+combo)).text();
+  assert.ok(review.includes('<option selected="">Team</option>'));
+  assert.ok(review.includes('<option selected="">Billing</option>'));
+  assert.equal((review.match(/name="tier-/g)||[]).length,2);
+  assert.ok(review.includes('href="'+(locale?'':'/et')+'/start'+combo+'"'));
+  const chooser = await (await fetch(origin+locale+'/pricing'+combo)).text();
+  assert.equal((chooser.match(/aria-pressed="true"/g)||[]).length,2);
+  assert.ok(chooser.includes('href="'+locale+'/start'+combo+'"'));
+}
+console.log('Verified multi-agent selections in both languages');

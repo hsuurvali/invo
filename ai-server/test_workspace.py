@@ -55,21 +55,33 @@ def test_signed_in_workspace(client, monkeypatch):
                                 headers={"origin": "https://invalid.example"}).status_code == 403
             submit("login", key=keys["owner"])
             assert "agent_session" in browser.cookies
-            submit("request", package="office/core")
+            submit("bundle", package=["office/core", "finance/pro"])
             submit("logout")
             submit("login", key=keys["admin"])
-            assert "Grant access" in browser.get("/admin").text
+            panel = browser.get("/admin").text
+            assert "Grant access" in panel and panel.count('name="price"') == 14
+            submit("price", product="office", tier="core", price="11.15", limit="110")
+            mixed = browser.get("/start?bundle=office.core,finance.pro").text
+            assert "€11.15 / mo + 1 quote" in mixed
+            submit("price", product="finance", tier="pro", price="24.90", limit="410")
+            assert "€36.05 / mo" in browser.get("/start?bundle=office.core,finance.pro").text
+            assert "€24.90 / mo" in browser.get("/agents/finance").text
+            assert "€11.15 / mo" in browser.get("/pricing").text
             with connect() as db:
                 tenant = str(db.execute("SELECT id FROM tenants WHERE name='A'").fetchone()["id"])
             submit("activate", product="office", tier="core", tenant=tenant)
+            submit("activate", product="finance", tier="pro", tenant=tenant)
             submit("logout")
             submit("login", key=keys["member"])
             submit("draft", product="office", prompt="Prepare a test agenda")
             html = browser.get("/dashboard").text
+            assert "€36.05 / mo" in html and "Request selected plans" not in html
             assert "Prepare a test agenda" in html and "Approve model request" not in html
             submit("logout")
             submit("login", key=keys["owner"])
-            assert "Kinnita mudelipäring" in browser.get("/et/dashboard").text
+            owner = browser.get("/et/dashboard").text
+            assert "Kinnita mudelipäring" in owner and "Taotle valitud pakette" in owner
+            assert "36,05" in owner
             with connect() as db:
                 task = str(db.execute("SELECT id FROM agent_tasks").fetchone()["id"])
             submit("approve", task=task)

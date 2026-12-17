@@ -1,24 +1,31 @@
 'use client';
 import { useState, type FormEvent } from 'react';
-import { agents, type AgentId } from '@/lib/agents';
+import { PlanSelection } from './plan-selection';
+import { monthlyPrice } from '@/lib/packages';
+import { readSelection, selectedPlans, updateSelection, type Selection } from '@/lib/selection';
+import { agents, type AgentId, type Plan } from '@/lib/agents';
 
-export function ContactForm({ kind, et=true, agent, tier }: { kind:'demo'|'inquiry'|'start'; et?:boolean; agent?:string; tier?:string }) {
+export function ContactForm({ kind, et=true, agent, tier, bundle, plans=[] }: { kind:'demo'|'inquiry'|'start'; et?:boolean; agent?:string; tier?:string; bundle?:string; plans?:Plan[] }) {
   const [prepared, setPrepared] = useState(false);
   const t = (en:string,local:string)=>et?local:en;
-  const [selected, setSelected] = useState<Partial<Record<AgentId, string>>>(() => {
+  const [selected, setSelected] = useState<Selection>(() => {
+    if (kind!=='start') return {};
+    if (bundle) return readSelection(bundle);
     const initial = agents.find(a=>a.id===agent);
-    return initial ? {[initial.id]:initial.tiers[tier==='pro'?1:0]} : {};
+    return initial ? {[initial.id]:tier==='pro'?'pro':'core'} : {};
   });
   const [missing, setMissing] = useState(false);
-  function choose(id:AgentId, value:string) {
-    setSelected(current=>({...current, [id]:value}));
+  function choose(id:AgentId, value:Plan['tier']|undefined) {
+    const next = {...selected,[id]:value};
+    setSelected(next);
+    updateSelection(next);
     setPrepared(false);
     setMissing(false);
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const packages = agents.filter(a=>selected[a.id]).map(a=>a.name+' · '+selected[a.id]).join('\n');
+    const packages = selectedPlans(selected,plans).map(p=>p.name+' · '+monthlyPrice(p.monthly_cents,et)).join('\n');
     if (kind==='start' && !packages) {
       setMissing(true);
       return;
@@ -29,17 +36,8 @@ export function ContactForm({ kind, et=true, agent, tier }: { kind:'demo'|'inqui
     window.location.href = 'mailto:tere@invo.ee?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
   }
   return <form className="panel contact-form" onSubmit={submit}>
-    {kind==='start' && <fieldset className="bundle"><legend>{t('Select one or more agents','Vali üks või mitu agenti')}</legend>
-      {agents.map(a=><div key={a.id}>
-        <label><input type="checkbox" name="agent" value={a.id} checked={!!selected[a.id]}
-          onChange={e=>choose(a.id,e.target.checked?a.tiers[0]:'')}/>{a.name}</label>
-        {selected[a.id] && <select name={'tier-'+a.id} aria-label={a.name+t(' plan',' pakett')}
-          value={selected[a.id]} onChange={e=>choose(a.id,e.target.value)}>
-          {a.tiers.map(name=><option key={name}>{name}</option>)}
-        </select>}
-      </div>)}
-      {missing && <p role="alert">{t('Select at least one agent.','Vali vähemalt üks agent.')}</p>}
-    </fieldset>}
+    {kind==='start' && <PlanSelection et={et} plans={plans} selected={selected} choose={choose}/>}
+    {missing && <p role="alert">{t('Select at least one agent.','Vali vähemalt üks agent.')}</p>}
     <div className="form-grid">
       <label>{t('Name','Nimi')}<input name="name" autoComplete="name" required maxLength={100}/></label>
       <label>{t('Email','E-post')}<input name="email" type="email" autoComplete="email" required maxLength={200}/></label>

@@ -191,11 +191,16 @@ export const packages: Record<AgentId, PackageDetails> = {
 
 export const tiers = ['core', 'pro'] as const;
 
+export function monthlyPrice(cents:number | null | undefined, et:boolean) {
+  if (cents == null) return et ? 'Küsi hinda' : 'On request';
+  const amount = new Intl.NumberFormat(et ? 'et-EE' : 'en-IE', {style:'currency',currency:'EUR'}).format(cents / 100);
+  return amount + (et ? ' / kuu' : ' / mo');
+}
+
 export function offer(id: AgentId, tier: Plan['tier'], plans: Plan[], et: boolean) {
   const plan = plans.find(p => p.product === id && p.tier === tier);
   const limit = plan?.monthly_tasks ?? packages[id].base * (tier === 'pro' ? 4 : 1);
-  const price = plan?.monthly_cents == null ? et ? 'Küsi hinda' : 'On request'
-    : new Intl.NumberFormat(et ? 'et-EE' : 'en-IE', {style:'currency',currency:'EUR'}).format(plan.monthly_cents / 100) + (et ? ' / kuu' : ' / mo');
+  const price = monthlyPrice(plan?.monthly_cents, et);
   return {
     price,
     allowance: limit + (et ? ' ülesannet kuus' : ' tasks / month'),
