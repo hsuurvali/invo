@@ -25,7 +25,7 @@
 .icon-tile {display:grid;place-items:center;flex:none;width:58px;height:58px;border-radius:16px;border:1px solid #e7bd5d70;background:linear-gradient(145deg,#46371c,#17130d)}
 .example-options {display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;margin:24px 0;background:#090909;border:1px solid var(--line);border-radius:11px}
 .example-options button {font-size:13px;color:#ccc;font-weight:670;min-height:40px;padding:7px 4px;border-radius:8px;overflow-wrap:anywhere}
-.example-options button:hover {background:#292719}
+.example-options button[aria-pressed=false]:hover {background:#292719}
 .example-options [aria-pressed=true] {color:#120e03;background:var(--shine)}
 .example-body {min-height:145px}
 .example-body h2 {font-size:clamp(22px,1.8vw,27px);line-height:1.26;letter-spacing:-.03em}
